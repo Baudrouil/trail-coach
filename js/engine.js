@@ -44,7 +44,7 @@
         vma: 18, ref10k: '4:26', hrMax: '', hrRest: '', lthr: '',
         sessions: 3, configured: false, days: [1, 3, 6], longDay: 6,
         weeklyMin: '', weeklyDplus: '', longMin: '', pains: '',
-        terrain: 'vallonne', strength: 1, paceAlerts: false, cycleLength: 4
+        terrain: 'vallonne', strength: 1, beep: true, cycleLength: 4
       },
       mode: { type: 'entretien', raceDate: '', raceKm: '', raceDplus: '' },
       cycleStart: toISO(mondayOf(today || new Date())),
@@ -305,19 +305,11 @@
       steps.push(cool(end));
       return { name: (c.terrain === 'plat' ? 'Long Run ' : 'Hilly Long Run ') + total + ' min', goal: 'Endurance, D+ et gestion en nature.', hard: false, steps };
     },
-    easy(total, c) {
-      const strides = c.level >= 1 ? 8 : 6;
-      const main = rep(strides, [
-        step('interval', 'Ligne droite 20"', 20, 'vma', 'Vite et relâché, pas un sprint.'),
-        step('recover', 'Petit trot', 40, 'recover', '')
-      ]);
-      const prog = c.level >= 1 ? Math.min(20, Math.round(total * 0.3)) : 0;
-      const run = fill(total, 10 + prog + stepSeconds(main) / 60);
+    /* Easy Run : un footing à allure confortable mais vivante, sans accélération ni fin rapide. */
+    easy(total) {
       const steps = [step('warmup', 'Mise en route', 10 * 60, 'recover', ''),
-        step('run', 'Footing vivant', run * 60, 'easy', 'Foulée dynamique, sensations avant chrono. Aucune alerte d\'allure.')];
-      if (prog) steps.push(step('run', 'Fin progressive', prog * 60, 'steady', 'Accélère sans te mettre dans le rouge.'));
-      steps.push(main);
-      return { name: prog ? 'Progressive Run + Strides' : 'Easy Run + Strides', goal: 'Volume sans casser la foulée.', hard: false, steps };
+        step('run', 'Footing vivant', fill(total, 10) * 60, 'easy', 'Foulée dynamique, tu peux parler.', { alert: true })];
+      return { name: 'Easy Run', goal: 'Volume sans casser la foulée.', hard: false, steps };
     },
     flat(total) {
       return {

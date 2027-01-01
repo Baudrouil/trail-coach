@@ -993,7 +993,7 @@
       '<h4>Mettre à jour avec un chrono récent</h4>' + raceFields({}) +
       '<p class="muted">Tu as observé 179 bpm sur ta référence : ta FC max est au moins à ce niveau. L\'app ne la devine pas.</p>' +
       '<p class="muted"><b>' + esc(E.hrMethod(p)) + '</b>' + (zones ? '<br>' + zones : '') + '<br>Repères plat (min/km) : ' + paces + '</p>' +
-      '<div class="checklist"><label><input type="checkbox" name="paceAlerts"' + (p.paceAlerts ? ' checked' : '') + '><span>Alertes d\'allure dans les .fit, sur le plat uniquement</span></label></div></div>' +
+      '<div class="checklist"><label><input type="checkbox" name="beep"' + (p.beep !== false ? ' checked' : '') + '><span>La montre bipe hors allure (Easy Run et efforts sur le plat)</span></label></div></div>' +
       head('Charge récente et douleurs', '') + '<div class="card"><div class="grid">' + field('weeklyMin', 'Course / sem. (min)', p.weeklyMin, n) + field('weeklyDplus', 'D+ / sem. (m)', p.weeklyDplus, n) + field('longMin', 'Plus longue (min)', p.longMin, n) + '</div>' +
       '<label for="f-pains">Douleurs ou antécédents (notes)</label><textarea id="f-pains" name="pains" maxlength="600">' + esc(p.pains) + '</textarea></div>' +
       '<button class="btn primary block" type="submit">Enregistrer</button></form>' +
@@ -1012,7 +1012,7 @@
     ['sessions', 'longDay', 'strength', 'cycleLength'].forEach(k => { p[k] = Number(f.get(k)); });
     const perf = racesFrom(Object.fromEntries(f.entries()));
     if (perf) Object.assign(p, perf);
-    p.days = days; p.paceAlerts = f.has('paceAlerts'); p.configured = true;
+    p.days = days; p.beep = f.has('beep'); p.configured = true;
     state.mode = { type: f.get('type'), raceDate: f.get('raceDate'), raceKm: f.get('raceKm'), raceDplus: f.get('raceDplus') };
     save(); toast('Réglages enregistrés, plan recalculé.'); goto('week');
   }

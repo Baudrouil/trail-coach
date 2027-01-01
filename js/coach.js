@@ -24,7 +24,7 @@
     vma: ['On ouvre le moteur. Court, vif, précis.', 'Régulier du premier au dernier. Partir trop vite, c\'est rater la séance.', 'Échauffe-toi vraiment avant la première répétition.'],
     threshold: ['Le travail qui te fait tenir vite plus longtemps.', 'Effort « confortablement difficile » : quelques mots, pas une phrase.', 'Si tu dois grimacer, tu es au-dessus.'],
     fartlek: ['Jouer avec le terrain : accélère quand le sentier t\'y invite.', 'Relance sur les bosses, récupère librement.', 'Amuse-toi, c\'est la consigne principale.'],
-    easy: ['Un footing vivant : foulée dynamique, sans te cramer.', 'L\'allure est un repère : la montre ne sonnera pas, écoute tes sensations.', 'Les lignes droites à la fin réveillent tes jambes.'],
+    easy: ['Un footing vivant : foulée dynamique, sans te cramer.', 'Reste dans la fourchette d\'allure sans fixer ta montre : écoute tes sensations.', 'Tu dois finir avec l\'envie d\'en refaire.'],
     strength: ['Vingt minutes qui t\'évitent des semaines d\'arrêt.', 'Lent et contrôlé, surtout à la descente.', 'Pas besoin de salle : un tapis et une marche suffisent.'],
     flat: ['On garde le mouvement sans provoquer la douleur.', 'Terrain plat et souple. Tu t\'arrêtes si ta foulée change.', 'Dis-moi comment ça s\'est passé après.'],
     recovery: ['Aujourd\'hui, récupérer est la séance.', 'Si tu hésites sur l\'allure, ralentis.', ''],

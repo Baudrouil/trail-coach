@@ -64,12 +64,13 @@
 
   function targetFor(s, profile, bump) {
     const hr = E.hrRange(profile, s.effort);
-    // La FC réagit trop lentement pour des efforts de moins de 3 minutes.
-    if (hr && s.sec >= 180) return { type: 1, low: hr[0] + 100, high: hr[1] + 100 };
-    if (profile.paceAlerts && s.flat) {
+    // La montre bipe hors de la fourchette d'allure : sur l'Easy Run et les efforts sur le plat, jamais en côte.
+    if (profile.beep !== false && (s.alert || s.flat)) {
       const p = E.paceRange(profile, s.effort, bump);
       if (p) return { type: 0, low: Math.round(1000000 / p[1]), high: Math.round(1000000 / p[0]) };
     }
+    // La FC réagit trop lentement pour des efforts de moins de 3 minutes.
+    if (hr && s.sec >= 180) return { type: 1, low: hr[0] + 100, high: hr[1] + 100 };
     return { type: 2, low: 0, high: 0 };
   }
 
