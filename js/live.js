@@ -77,6 +77,11 @@
     if (side) run.lastAlert = now;
     return side;
   }
+  /* Vrai quand l'étape vient de passer une minute entière, sauf dans ses 10 dernières secondes. */
+  function paceDue(run, before) {
+    const s = run.steps[run.i];
+    return before >= 0 && Math.floor(run.spent / 60) > Math.floor(before / 60) && (!s.sec || s.sec - run.spent > 10);
+  }
   function summary(run) {
     const step = Math.max(1, Math.ceil(run.track.length / 300));
     return {
@@ -85,7 +90,7 @@
     };
   }
 
-  const api = { flatten, create, advance, next, locate, currentPace, alertFor, summary, meters };
+  const api = { flatten, create, advance, next, locate, currentPace, alertFor, paceDue, summary, meters };
   if (typeof module !== 'undefined') { module.exports = api; return; }
 
   /* ---------- Écran ---------- */
@@ -126,7 +131,7 @@
     if (!live || live.shade) return;
     const el = document.createElement('div');
     el.className = 'pocket';
-    el.innerHTML = '<b></b><span>Mode poche<br>Maintiens le doigt 2 secondes pour revenir</span>';
+    el.innerHTML = '<small>Ton allure</small><b></b><i></i><em></em><span>Mode poche<br>Maintiens le doigt 2 secondes pour revenir</span>';
     let hold = null;
     const release = () => { clearTimeout(hold); el.classList.remove('holding'); };
     el.addEventListener('pointerdown', () => {
@@ -185,8 +190,10 @@
     } else {
       const left = s.sec ? Math.ceil(s.sec - run.spent) : 0;
       if (left !== before && left > 0 && left <= 3) beep(520);
-      const side = alertFor(run, t);
-      if (side) { beep(side === 'vite' ? 1000 : 440, 2); vibrate(); say(side === 'vite' ? 'Un peu trop vite, ralentis.' : 'Un peu trop lent, accélère.'); }
+      const side = alertFor(run, t), p = currentPace(run, t);
+      const minute = paceDue(run, run.spent - dt);
+      if (side) { beep(side === 'vite' ? 1000 : 440, 2); vibrate(); say((p ? 'Allure ' + spoken(p) + '. ' : '') + (side === 'vite' ? 'Un peu trop vite, ralentis.' : 'Un peu trop lent, accélère.')); }
+      else if (minute && p) say('Allure ' + spoken(p) + ' au kilomètre.');
     }
     draw();
   }
@@ -241,8 +248,14 @@
           '<button class="btn block' + (armed ? ' red' : '') + '" data-act="liveFinish">' + (armed ? 'Appuie encore pour terminer' : 'Terminer la séance') + '</button>') + '</div></div>';
       if (live.shade) { if (over) { live.shade.remove(); live.shade = null; } else box.appendChild(live.shade); }
     }
-    if (live.shade) live.shade.querySelector('b').textContent = clock(run.elapsed);
     const p = currentPace(run, now());
+    if (live.shade) {
+      const q = sel => live.shade.querySelector(sel);
+      q('b').textContent = state === 'running' && p ? pace(p) : '–:––';
+      q('b').className = state === 'running' && p && s.range ? (p < s.range[0] - 3 || p > s.range[1] + 3 ? 'off' : 'on') : '';
+      q('i').textContent = (s.goal ? 'Visée ' + pace(s.goal) : s.feel || '') + (state === 'paused' ? ' · en pause' : '');
+      q('em').textContent = clock(run.elapsed) + ' · ' + (run.dist / 1000).toFixed(2).replace('.', ',') + ' km';
+    }
     box.querySelector('#lGps').textContent = GPS[gps];
     box.querySelector('#lLeft').textContent = clock(state === 'over' ? run.elapsed : s.sec ? Math.ceil(s.sec - run.spent) : run.spent);
     const el = box.querySelector('#lPace');
