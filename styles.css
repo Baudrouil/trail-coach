@@ -427,6 +427,34 @@ main { padding-bottom: calc(env(safe-area-inset-bottom) + 190px); }
 .tabbar nav, .tabbar .fab, .chatbar { background: #2a323ccc; border: 1px solid #ffffff1f; backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); }
 .tabbar nav button.on { background: #05090fbb; color: #fff; } .tabbar nav button { color: #fff; font-size: 11px; font-weight: 600; }
 
+/* Verre liquide : fond presque transparent, fort flou, reflets sur les bords et goutte qui glisse. */
+.tabbar nav, .tabbar .fab {
+  position: relative; isolation: isolate; border: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.04) 45%, rgba(255,255,255,.09)), rgba(22,28,38,.34);
+  backdrop-filter: blur(14px) saturate(2.1) brightness(1.15); -webkit-backdrop-filter: blur(14px) saturate(2.1) brightness(1.15);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.55), inset 0 -1px 1px rgba(255,255,255,.22), inset 0 0 14px rgba(255,255,255,.08), 0 10px 34px rgba(0,0,0,.45);
+}
+.tabbar nav::after, .tabbar .fab::after {  /* liseré lumineux, plus vif en haut à gauche et en bas à droite */
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255,255,255,.7), rgba(255,255,255,.08) 30%, rgba(255,255,255,.04) 68%, rgba(255,255,255,.45));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.tabbar nav button { position: relative; z-index: 1; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.tabbar nav button svg { filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.tabbar nav button.on { background: none; }
+.tabbar .lens {
+  position: absolute; z-index: 0; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 4); border-radius: 999px;
+  transform: translateX(calc(var(--i) * 100%));
+  background: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,.09));
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.7), inset 0 -2px 6px rgba(255,255,255,.16), 0 3px 10px rgba(0,0,0,.3);
+}
+.tabbar .lens.move { animation: lens .45s cubic-bezier(.3,1.35,.5,1); }
+@keyframes lens { from { transform: translateX(calc(var(--from) * 100%)) scale(1); } 45% { scale: 1.12 .9; } to { transform: translateX(calc(var(--i) * 100%)); } }
+.tabbar .fab.on { background: linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,0) 50%), rgba(255,49,72,.72); }
+.tabbar nav button:active, .tabbar .fab:active { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) { .tabbar .lens.move { animation: none; } }
+@media (prefers-reduced-transparency: reduce) { .tabbar nav, .tabbar .fab { background: #2a323c; } }
+
 /* ---------- Progression ---------- */
 main .page-title { font: 800 36px var(--mono); margin-top: 16px; }
 main .card { border-radius: 24px; }
@@ -554,11 +582,6 @@ main .section { font: 800 19px var(--mono); margin: 30px 0 12px; }
 .pacecard p { margin: 0 0 12px; color: #a6adb8; font-size: 14px; }
 .pacecard .btn { margin: 0 8px 0 0; }
 
-.card.bench { border-left: 4px solid var(--c); }
-.bench small { display: block; font: 700 12px var(--mono); text-transform: uppercase; color: var(--c); }
-.bench b { display: block; font-size: 30px; margin: 2px 0 4px; }
-.bench em { font: 500 14px system-ui; color: #8b919c; }
-.bench p { margin: 0; font-size: 13px; color: #a6adb8; }
 
 /* Replanifier */
 .replan { background: #05090f; min-height: 100%; display: flex; flex-direction: column; }
@@ -589,3 +612,96 @@ main .section { font: 800 19px var(--mono); margin: 30px 0 12px; }
 .mainfx b { color: #fff; font-size: 15px; margin-left: auto; }
 dialog.ask p { margin: 4px 0 16px; font-size: 16px; }
 dialog.ask .btn { margin-top: 8px; }
+
+/* Mes allures et page Plan */
+.paces { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; background: #1b1e23; border: 1px solid #ffffff14; border-radius: 24px; padding: 18px 0; }
+.paces span + span { border-left: 1px solid #ffffff1f; }
+.paces small { display: block; color: #9aa0aa; font-size: 13px; } .paces b { font: 800 19px var(--mono); white-space: nowrap; }
+.planhead { text-align: center; } .planhead > span { display: inline-grid; place-items: center; width: 96px; height: 96px; border-radius: 24px; background: radial-gradient(circle at 50% 55%, #7a2a2e, #1b1e23 65%); border: 1px solid #ffffff1f; }
+.planhead svg { width: 48px; height: 48px; } .planhead h2 { font: 800 28px var(--mono); text-transform: uppercase; margin: 22px 0 4px; } .planhead p { color: #9aa0aa; margin: 0; }
+.goal { background: #1b1e23; border-radius: 24px; overflow: hidden; }
+.goaltop { position: relative; isolation: isolate; padding: 18px 22px; display: flex; flex-direction: column; gap: 4px; }
+.goaltop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.goaltop::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #000e 30%, #0006); }
+.goaltop small { color: #b4bac4; font-weight: 700; } .goaltop b { font: 800 28px var(--mono); } .goaltop b i { font: 800 16px var(--mono); font-style: normal; color: #9aa0aa; }
+.goaltop span { display: flex; align-items: center; gap: 8px; color: #9aa0aa; } .goaltop span svg { width: 18px; height: 18px; }
+.goal > .btn { margin: 18px; width: calc(100% - 36px); }
+.goal > button:not(.btn), .group.plist button { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 18px 22px; font-size: 16px; }
+.goal > button:not(.btn) { border-top: 1px solid #ffffff1a; }
+.goal button span, .group.plist button span { flex: 1; } .goal em, .group.plist em, .zcard em { font-style: normal; }
+.group.plist em strong { color: var(--green); font: 800 22px var(--mono); text-shadow: 0 0 12px #2fe08a88; }
+.goal button > svg:last-child, .group.plist button > svg, .zcard button svg { width: 18px; height: 18px; flex: none; }
+.hexdot { width: 14px; height: 16px; flex: none; background: var(--c); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); position: relative; }
+.hexdot::after { content: ""; position: absolute; inset: 3px; background: #1b1e23; clip-path: inherit; }
+.zcard { background: #1b1e23; border-radius: 24px; padding: 6px 22px 10px; margin-bottom: 14px; }
+.zcard > button { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 14px 0; font-size: 16px; }
+.zcard > div { display: flex; justify-content: space-between; padding: 14px 0; } .zcard > div + div { border-top: 1px solid #ffffff1a; }
+.btn.newplan { background: #6b1f24; color: #ff3148; }
+
+/* Cases minimalistes : un seul gris bleuté, un fin liseré, titres en capitales et séparateurs en retrait. */
+.grouptitle, main .section { font: 800 16px var(--mono); text-transform: uppercase; letter-spacing: .01em; margin: 28px 0 10px; }
+.group, .zcard, .goal, .paces { background: #1e222b; border: 1px solid #ffffff14; border-radius: 22px; }
+.group button, .group.plist button, .goal > button:not(.btn) { position: relative; padding: 14px 20px; font-size: 15px; font-weight: 500; gap: 14px; border: 0; }
+.group button + button::before, .goal > button:not(.btn) + button::before { content: ""; position: absolute; top: 0; left: 20px; right: 20px; border-top: 1px solid #ffffff1c; }
+.group button > svg { width: 18px; height: 18px; flex: none; opacity: .75; }
+.paces { padding: 13px 0; }
+.paces span + span { border: 0; position: relative; }
+.paces span + span::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; border-left: 1px solid #ffffff1f; }
+.paces small { font-size: 12px; font-weight: 500; } .paces b { font: 700 17px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.zcard { padding: 4px 20px 6px; margin-bottom: 10px; }
+.zcard > button { padding: 12px 0; font-size: 15px; }
+.zcard > div { padding: 11px 0; font-size: 15px; } .zcard > div + div { border-color: #ffffff1c; }
+.zcard > p { font-size: 13px; margin: 4px 0 10px; }
+.goaltop { padding: 16px 20px; } .goaltop b { font-size: 24px; }
+.goal > .btn { margin: 14px 20px 6px; width: calc(100% - 40px); min-height: 44px; background: #ffffff12; font-size: 15px; }
+.planhead > span { width: 78px; height: 78px; border-radius: 20px; } .planhead svg { width: 38px; height: 38px; } .planhead h2 { font-size: 24px; margin-top: 16px; }
+.btn.newplan { min-height: 46px; font-size: 15px; }
+.hexdot::after { background: #1e222b; }
+
+/* Tailles des cases de « Courir », mesurées sur les captures Kotcha (en points). */
+.chips .pill { height: 32px; padding: 0 14px; font-size: 14px; }
+.round { min-width: 32px; height: 32px; border-radius: 16px; padding: 0 9px; }
+.session .coverbar .round, .subhead .round { height: 48px; }
+.session .coverbar .round { width: 48px; border-radius: 24px; }
+.subhead .round { width: 48px; border-radius: 24px; }
+.weeks { gap: 8px; margin: 4px 0 18px; }
+.wchip { height: 48px; padding: 0 16px; gap: 9px; border-radius: 16px; font-size: 14.5px; }
+.wring { width: 16px; height: 16px; }
+.wring.later { border-width: 2px; }
+.wring.full svg.i { width: 11px; height: 11px; }
+.weektitle h2 { font-size: 17px; } .weektitle span { font-size: 12.5px; }
+.weektitle .pill { height: 32px; padding: 0 13px; font-size: 14px; }
+.wcard { min-height: 220px; border-radius: 20px; padding: 16px 18px 12px; }
+.wcard .hex { width: 38px; height: 42px; left: 18px; top: 16px; } .wcard .hex svg.i { width: 20px; height: 20px; }
+.wcard .checkmark { left: 42px; top: 42px; width: 22px; height: 22px; }
+.wcard h2 { font-size: 18px; margin-bottom: 10px; }
+.wcard .stats { margin-bottom: 6px; } .wcard .stats b { font-size: 16px; } .wcard .stats small { font-size: 12px; }
+.challenge { min-height: 60px; padding: 7px 16px 7px 8px; gap: 12px; }
+.challenge .pct { width: 44px; height: 44px; } .challenge .pct svg { width: 44px; height: 44px; } .challenge b { font-size: 15px; } .challenge small { font-size: 13px; } .challenge .pct b { font-size: 12px; }
+.topbar .pill { min-height: 32px; height: 32px; padding: 0 14px; font-size: 14px; }
+.topbar .round { height: 32px; min-width: 32px; border-radius: 16px; }
+.topbar .flame { min-width: 63px; padding: 0 14px; }
+
+/* Identification et accueil */
+.face { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; object-fit: cover; background: #ffffff1f; font: 800 20px var(--mono); flex: none; }
+.face.big { width: 92px; height: 92px; font-size: 34px; border: 2px solid #ffffff66; }
+.picker { display: flex; align-items: center; gap: 14px; margin: 4px 0 16px; cursor: pointer; } .picker small { color: #d6dae1; }
+.wizard .inner .fine { font-size: 12px; text-align: center; margin: 10px 0 0; color: #aeb4bd; }
+.hello { list-style: none; padding: 0; margin: 0 0 18px; } .hello li { background: #ffffff17; border: 1px solid #ffffff1f; border-radius: 16px; padding: 11px 14px; margin-bottom: 8px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.hello b { display: block; font: 700 11px var(--mono); text-transform: uppercase; color: var(--green); } .hello span { font-weight: 700; }
+.brand small { display: block; font: 500 11px -apple-system, BlinkMacSystemFont, sans-serif; color: #9aa0aa; letter-spacing: 0; text-transform: none; }
+.me { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: #1e222b; border: 1px solid #ffffff14; border-radius: 22px; padding: 14px 18px; }
+.me span:not(.face) { flex: 1; } .me b { display: block; font-size: 17px; } .me small { color: #9aa0aa; } .me > svg { width: 18px; height: 18px; }
+
+/* Menu en verre sans contour blanc. */
+.tabbar nav, .tabbar .fab { border: 0; outline: 0; box-shadow: 0 10px 34px rgba(0,0,0,.45); }
+.tabbar nav::after, .tabbar .fab::after { content: none; }
+.tabbar .lens { border: 0; box-shadow: none; }
+
+/* « Envoyer sur ma montre » : un vrai bouton, bien visible. */
+.watchline { justify-content: center; width: 100%; margin: 10px 0; padding: 15px 18px; border: 1.5px solid var(--green); border-radius: 999px;
+  background: color-mix(in srgb, var(--green) 16%, transparent); color: #fff; font-size: 16px; font-weight: 700; }
+.watchline svg { width: 20px; height: 20px; color: var(--green); }
+.watchline:active { background: color-mix(in srgb, var(--green) 30%, transparent); }
+
+.wizard .btn.link { background: none; border: 0; color: #d6dae1; text-decoration: underline; margin-top: 6px; }
