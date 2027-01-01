@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const E = window.TrailEngine, X = window.TrailExport, A = window.TrailArt, C = window.TrailCoach, P = window.TrailPlayer, num = E.num, icon = A.icon;
+  const Account = window.TrailAccount;
   const KEY = 'trail-coach-v1', PHOTOS = 'trail-coach-photos';
   const $ = s => document.querySelector(s);
   const app = $('#app'), dialog = $('#dialog');
@@ -45,6 +46,7 @@
     try { localStorage.setItem(KEY, JSON.stringify(state)); storageOk = true; }
     catch (err) { storageOk = false; toast('Sauvegarde impossible : exporte tes données en JSON.'); }
     Cloud.push();
+    Account.push();
   }
   function loadPhotos() {
     try { return JSON.parse(localStorage.getItem(PHOTOS) || '[]').filter(p => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p)); }
@@ -314,7 +316,7 @@
 
   function topBar() {
     const n = streak();
-    return '<div class="topbar"><div class="top"><div class="brand">' + A.LOGO + 'TRAIL COACH</div>' +
+    return '<div class="topbar"><div class="top"><div class="brand">' + A.LOGO + '<span>TRAIL COACH' + (firstName() ? '<small>Le programme de ' + esc(firstName()) + '</small>' : '') + '</span></div>' +
       '<button class="round" data-act="runner" aria-label="Ma carte coureur">' + icon('radar') + '</button>' +
       '<button class="round flame" data-act="streak" aria-label="' + n + ' semaines d\'affilée">' + icon('flame') + '<b>' + n + '</b></button></div><div class="pills">' +
       '<button class="pill" data-act="manage">' + icon('clock') + 'Gérer mon plan</button>' +
@@ -425,7 +427,7 @@
   /* Allure cible : uniquement là où elle a un sens (plat, ou endurance tranquille). */
   function targetPace(x, sport) {
     if (sport !== 'run' || !(x.flat || (x.type !== 'interval' && (x.effort === 'easy' || x.effort === 'recover')))) return '';
-    const r = E.paceRange(state.profile, x.effort === 'recover' ? 'easy' : x.effort, currentBump() + (x.effort === 'recover' ? 0.06 : 0));
+    const r = E.paceRange(state.profile, x.effort, currentBump());
     return r ? E.fmtPace((r[0] + r[1]) / 2) + ' /km' : '';
   }
   const pills = effort => { const n = E.FEEL[effort][2]; return '<span class="pips" role="img" aria-label="' + E.FEEL[effort][0] + ', ' + n + ' sur 5">' + [1, 2, 3, 4, 5].map(i => '<i' + (i <= n ? ' class="on"' : '') + '></i>').join('') + '</span>'; };
@@ -471,7 +473,7 @@
     if (rep) return rep.steps[0].effort;
     const time = {};
     const add = (x, n) => x.repeat ? x.steps.forEach(y => add(y, n * x.repeat)) : (time[x.effort] = (time[x.effort] || 0) + n * (x.sec || 0));
-    s.steps.forEach(x => add(x, 1));
+    s.steps.filter(x => x.type !== 'warmup' && x.type !== 'cooldown').forEach(x => add(x, 1));
     return Object.keys(time).sort((a, b) => time[b] - time[a])[0];
   }
 
@@ -515,7 +517,7 @@
 
   function guide() {
     const rows = ['recover', 'easy', 'steady', 'threshold', 'vma'].map(k => {
-      const f = E.FEEL[k], pace = k === 'recover' ? null : E.paceRange(state.profile, k, 0), hr = E.hrRange(state.profile, k);
+      const f = E.FEEL[k], pace = E.paceRange(state.profile, k, 0), hr = E.hrRange(state.profile, k);
       return '<li style="border-left-color:' + f[3] + '"><div class="feel"><strong style="color:' + f[3] + '">' + f[0] + '</strong>' + level(f[2], f[3]) + '</div><p>' + f[1] + '</p>' +
         '<div class="muted">' + [pace && E.fmtPace(pace[0]) + ' à ' + E.fmtPace(pace[1]) + ' /km sur plat', hr && hr[0] + ' à ' + hr[1] + ' bpm'].filter(Boolean).join(' · ') + '</div></li>';
     }).join('');
@@ -774,21 +776,56 @@
     }).join('');
   }
 
-  /* VO2max (VMA × 3,5, et estimation d'après le 10 km, formule de Daniels), zone 2 et seuil. */
-  function benchmarks() {
-    const p = state.profile, vma = num(p.vma), ref = E.refPace(p);
-    const t = ref / 6, v = 10000 / t;
+  /* Mes allures : une valeur par repère (le milieu de la fourchette), et la VO2max estimée en note. */
+  const ZONES = [['Zone 2', 'easy'], ['Seuil', 'threshold'], ['VO2max', 'vma']];
+  const onePace = effort => { const r = E.paceRange(state.profile, effort, 0); return E.fmtPace((r[0] + r[1]) / 2); };
+  const pacesCard = () => '<button class="paces" data-act="goto" data-tab="plan">' +
+    ZONES.map(([label, e]) => '<span><small>' + label + '</small><b>' + onePace(e) + ' /km</b></span>').join('') + '</button>';
+  function vo2Note() {
+    const vma = num(state.profile.vma), t = E.refPace(state.profile) / 6, v = 10000 / t;
     const race = (-4.6 + 0.182258 * v + 0.000104 * v * v) / (0.8 + 0.1894393 * Math.exp(-0.012778 * t) + 0.2989558 * Math.exp(-0.1932605 * t));
-    const zone = effort => {
-      const pace = E.paceRange(p, effort, 0), hr = E.hrRange(p, effort);
-      return { pace: E.fmtPace(pace[0]) + ' – ' + E.fmtPace(pace[1]), hr: hr ? hr[0] + ' – ' + hr[1] + ' bpm' : '' };
-    };
-    const card = (label, value, unit, sub, color) => '<div class="card bench" style="--c:' + color + '"><small>' + label + '</small><b>' + value + '<em> ' + unit + '</em></b><p>' + sub + '</p></div>';
-    const z2 = zone('easy'), th = zone('threshold');
-    const noHr = 'Ajoute ta FC dans « Moi » pour voir les battements.';
-    return card('VO2max', vma ? Math.round(vma * 3.5) : '––', 'ml/kg/min', 'D\'après ta VMA de ' + esc(p.vma) + ' km/h. Ton allure 10 km donne plutôt ' + Math.round(race) + '.', '#e2544a') +
-      card('Zone 2', z2.pace, '/km', (z2.hr || noHr) + '<br>Tu peux parler en phrases complètes.', '#3987e5') +
-      card('Seuil', th.pace, '/km', (th.hr || noHr) + '<br>Quelques mots seulement.', '#f0a020');
+    return (vma ? 'VO2max estimée : ' + Math.round(vma * 3.5) + ' ml/kg/min d\'après ta VMA, ' : 'VO2max estimée : ') + Math.round(race) + ' d\'après ton 10 km. Allures indicatives, sur le plat.';
+  }
+
+  /* Page Plan : objectif, volume, planning de la semaine, zones d'effort. */
+  function viewPlan() {
+    const p = state.profile, m = state.mode, w = current, race = E.raceInfo(state, w.monday);
+    const line = (label, value, act, data, ic) => '<button data-act="' + act + '"' + (data || '') + '>' + (ic || '') + '<span>' + label + '</span><em>' + value + '</em>' + icon('chevron') + '</button>';
+    const list = rows => '<div class="group plist">' + rows.join('') + '</div>';
+    const h = t => '<h3 class="grouptitle">' + t + '</h3>';
+    const to = id => ' data-to="' + id + '"';
+    const days = test => [...new Set(w.sessions.filter(test).map(s => s.day))].sort().map(d => E.DAY_NAMES[d].slice(0, 2)).join(', ') || '–';
+    const dot = c => '<i class="hexdot" style="--c:' + c + '"></i>';
+    const isRunning = s => s.sport === 'run';
+    const long = w.sessions.find(s => isRunning(s) && s.kind === 'long');
+    const level = ['Très doux', 'Doux', 'Équilibré', 'Soutenu', 'Intense'][Math.max(-2, Math.min(2, currentBump())) + 2];
+
+    const goal = '<div class="goal"><div class="goaltop"><img alt="" src="photos/ridge.jpg"><small>' + (race ? 'Course de trail' : 'Sans date de course') + '</small><b>' +
+      (race ? (race.km || '?') + 'K' + (race.dplus ? ' <i>' + race.dplus + ' m</i>' : '') : esc(E.MODES[m.type] || m.type)) + '</b><span>' + icon('calendar') +
+      (race ? E.fromISO(race.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Mode continu') + '</span></div>' +
+      '<button class="btn block" data-act="planTab">Voir le plan complet</button>' +
+      line('Objectif', race ? (race.km || '?') + ' km' : 'Ajouter', 'prefs', to('mode')) +
+      (race ? line('Date', fmtDate(E.fromISO(race.date)), 'prefs', to('mode')) : '') + '</div>';
+
+    const hrs = ['easy', 'steady', 'threshold'].map(z => E.hrRange(p, z));
+    const bounds = hrs.every(Boolean) ? [hrs[0][0], hrs[1][0], hrs[2][0], hrs[2][1]] : null;
+    const hrRows = bounds
+      ? ['<' + bounds[0], bounds[0] + '-' + bounds[1], bounds[1] + '-' + bounds[2], bounds[2] + '-' + bounds[3], bounds[3] + '+'].map((v, k) => '<div><span>Zone ' + (k + 1) + '</span><em>' + v + '</em></div>').join('')
+      : '<p class="muted">Ajoute ta FC max ou ta FC au repos pour voir tes 5 zones. L\'app ne les devine pas.</p>';
+    const zoneCard = (title, body) => '<div class="zcard"><button data-act="prefs"' + to('physio') + '><b>' + title + '</b>' + icon('chevron') + '</button>' + body + '</div>';
+
+    return '<div class="subhead"><button class="round" data-act="goto" data-tab="settings" aria-label="Retour">' + icon('back') + '</button></div>' +
+      '<div class="planhead"><span>' + icon('clock') + '</span><h2>Plan</h2><p>Ton objectif. Ton plan. Tes allures.</p></div>' +
+      h('Ton objectif principal') + goal +
+      h('Volume') + list([line('Intensité', level, 'manage'), line('Activité hebdo', '<strong>' + p.sessions + 'x</strong>', 'prefs', to('mode'))]) +
+      h('Planning hebdo') + list([
+        line('Sorties longues', days(s => isRunning(s) && s.kind === 'long'), 'reorder', '', dot('#3987e5')),
+        line('Entraînements de qualité', days(s => isRunning(s) && s.hard), 'reorder', '', dot('#e2544a')),
+        line('Footings', days(s => isRunning(s) && !s.hard && s.kind !== 'long'), 'reorder', '', dot('#9aa0aa'))]) +
+      h('Volume hebdo') + list([line('Cette semaine', Math.round(w.totals.km) + ' km', 'prefs', to('mode')), line('Sortie longue', long && long.km ? km1(long.km) + ' km' : '–', 'prefs', to('mode'))]) +
+      h('Zones d\'effort') + zoneCard('Allures', ZONES.map(([label, e]) => '<div><span>' + label + '</span><em>' + onePace(e) + ' /km</em></div>').join('')) +
+      zoneCard('Fréquences cardiaques', hrRows) + '<p class="muted">' + vo2Note() + '</p>' +
+      h('Nouveau plan') + '<button class="btn block newplan" data-act="newPlan">Commencer un nouveau plan</button>';
   }
 
   function viewProgress() {
@@ -804,7 +841,7 @@
     const section = t => '<h3 class="section">' + t + '</h3>';
     const data = planData();
     return '<h1 class="page-title">Progression</h1><div class="muted">Tes stats, tendances et analyses de performance.</div>' +
-      section('Mes repères') + benchmarks() +
+      section('Mes allures') + pacesCard() +
       '<div class="card ready"><div class="readyhead"><h3>Forme du jour</h3><button data-act="formeInfo" aria-label="Comment c\'est calculé">' + icon('info') + '</button></div>' +
       '<div class="big">' + (f.score ?? '––') + '</div><b>' + f.label + '</b><p>' + (name && f.score !== null ? esc(name) + ', ' + f.text.charAt(0).toLowerCase() + f.text.slice(1) : f.text) + '</p><div class="gauges">' +
       gauge('FC au repos', num(state.profile.hrRest) ? num(state.profile.hrRest) + ' bpm' : '––', num(state.profile.hrRest) ? 0.5 : 0, 'var(--green)') +
@@ -929,10 +966,13 @@
   function viewMe() {
     const to = id => ' data-to="' + id + '"';
     return '<div class="subhead"><button class="round" data-act="goto" data-tab="week" aria-label="Retour">' + icon('back') + '</button><h3>Paramètres</h3></div>' +
+      '<button class="me" data-act="editProfile">' + face('', state.profile.avatar, firstName()) + '<span><b>' + esc(firstName() || 'Mon profil') + '</b><small>' +
+      (state.profile.since ? 'Membre depuis ' + E.fromISO(state.profile.since).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : 'Ajoute ton prénom') + '</small></span>' + icon('chevron') + '</button>' +
       group('Ton profil', [row('prefs', 'user', 'Compte et repères', to('physio')), row('prefs', 'calendar', 'Mon entraînement', to('mode')), row('watchGuide', 'watch', 'Montre Garmin'),
         row('runner', 'radar', 'Ma carte coureur'), row('prefs', 'journal', 'Mes données et sauvegarde', to('backup'))]) +
       group('Centre d\'aide', [row('faq', 'info', 'FAQ'), row('guide', 'bolt', 'Les intensités'), row('formeInfo', 'progress', 'Comment la forme est calculée')]) +
-      group('Paramètres', [row('prefs', 'share', 'Photos des séances', to('photos')), row('wizard', 'play', 'Revoir l\'accueil guidé')]) +
+      group('Paramètres', [row('prefs', 'share', 'Photos des séances', to('photos')), row('logout', 'back', 'Se déconnecter')]) +
+      '<h3 class="grouptitle">Mes allures</h3>' + pacesCard() +
       '<p class="version">Trail Coach 2.0</p>';
   }
   function viewSettings() {
@@ -946,10 +986,11 @@
       select('cycleLength', 'Cycle', [[4, '3 semaines de charge + 1 allégée'], [3, '2 semaines de charge + 1 allégée']], p.cycleLength) + '</div>' +
       head('Disponibilités', '') + '<div class="card"><div class="grid">' +
       select('sessions', 'Courses / semaine', [1, 2, 3, 4, 5, 6].map(v => [v, v]), p.sessions) + select('longDay', 'Jour de la longue', E.DAY_NAMES.map((d, i) => [i, d]), p.longDay) +
-      select('strength', 'Renfo / semaine', [[0, '0'], [1, '1'], [2, '2']], p.strength) + select('terrain', 'Terrain', [['vallonne', 'Collines / sentiers'], ['court', 'Côtes courtes'], ['plat', 'Plat, escaliers, tapis']], p.terrain) +
+      select('strength', 'Renfo / semaine', [[0, '0'], [1, '1'], [2, '2']], p.strength) + select('terrain', 'Terrain', [['vallonne', 'Collines / sentiers'], ['mixte', 'Plat et collines'], ['court', 'Côtes courtes'], ['plat', 'Plat, escaliers, tapis']], p.terrain) +
       '</div><label>Jours disponibles</label><div class="days">' + E.DAY_NAMES.map((d, i) => '<label><input type="checkbox" name="day" value="' + i + '"' + (p.days.includes(i) ? ' checked' : '') + '>' + d + '</label>').join('') + '</div></div>' +
       '<i id="s-physio"></i>' + head('Physiologie', '') + '<div class="card"><div class="grid">' + field('firstName', 'Prénom', p.firstName || '', 'maxlength="30"') + field('weight', 'Poids (kg)', p.weight || '', 'type="number" min="35" max="150"') + field('vma', 'Vitesse maxi, VMA (km/h)', p.vma, 'type="number" min="8" max="26" step="0.1"') + field('ref10k', 'Allure 10 km (min:s)', p.ref10k, 'placeholder="4:26"') +
       field('hrMax', 'FC max réelle', p.hrMax, n) + field('hrRest', 'FC repos', p.hrRest, n) + field('lthr', 'FC sur effort long et dur', p.lthr, n) + '</div>' +
+      '<h4>Mettre à jour avec un chrono récent</h4>' + raceFields({}) +
       '<p class="muted">Tu as observé 179 bpm sur ta référence : ta FC max est au moins à ce niveau. L\'app ne la devine pas.</p>' +
       '<p class="muted"><b>' + esc(E.hrMethod(p)) + '</b>' + (zones ? '<br>' + zones : '') + '<br>Repères plat (min/km) : ' + paces + '</p>' +
       '<div class="checklist"><label><input type="checkbox" name="paceAlerts"' + (p.paceAlerts ? ' checked' : '') + '><span>Alertes d\'allure dans les .fit, sur le plat uniquement</span></label></div></div>' +
@@ -964,14 +1005,29 @@
     const f = new FormData(form), p = state.profile;
     const pace = f.get('ref10k').trim();
     if (pace && !E.parsePace(pace)) { toast('Allure attendue au format 4:26.'); return; }
+    if (racesFrom(Object.fromEntries(f.entries())) === false) { toast(BAD_TIME); return; }
     const days = f.getAll('day').map(Number);
     if (!days.length) { toast('Choisis au moins un jour.'); return; }
     ['vma', 'ref10k', 'hrMax', 'hrRest', 'lthr', 'weeklyMin', 'weeklyDplus', 'longMin', 'pains', 'terrain', 'firstName', 'weight'].forEach(k => { p[k] = f.get(k).trim(); });
     ['sessions', 'longDay', 'strength', 'cycleLength'].forEach(k => { p[k] = Number(f.get(k)); });
+    const perf = racesFrom(Object.fromEntries(f.entries()));
+    if (perf) Object.assign(p, perf);
     p.days = days; p.paceAlerts = f.has('paceAlerts'); p.configured = true;
     state.mode = { type: f.get('type'), raceDate: f.get('raceDate'), raceKm: f.get('raceKm'), raceDplus: f.get('raceDplus') };
     save(); toast('Réglages enregistrés, plan recalculé.'); goto('week');
   }
+
+  /* Chronos récents : on en déduit VMA et allure 10 km. */
+  const RACES = [['race5', '5 km', 5, '22:30'], ['race10', '10 km', 10, '45:00'], ['raceHalf', 'Semi-marathon', 21.1, '1:40']];
+  const raceFields = d => '<div class="grid">' + RACES.map(([n, label, , ex]) => field(n, label, d[n] || '', 'placeholder="' + ex + '"')).join('') +
+    field('otherKm', 'Autre distance (km)', d.otherKm || '', 'type="number" step="0.1" min="1.5" max="100"') + field('otherTime', 'Temps sur cette distance', d.otherTime || '', 'placeholder="42:34"') + '</div>';
+  /* Renvoie null si rien n'est saisi, false si un chrono est illisible. */
+  function racesFrom(d) {
+    const list = RACES.map(([n, , km]) => [d[n], km]).concat([[d.otherTime, num(d.otherKm)]]).filter(x => String(x[0] || '').trim());
+    if (!list.length) return null;
+    return E.fromRaces(list.map(([text, km]) => ({ km, sec: E.parseTime(text, km) }))) || false;
+  }
+  const BAD_TIME = 'Chrono illisible : écris-le comme 45:00 ou 1:40:00, avec sa distance.';
 
   /* ---------- Accueil guidé ---------- */
   function wizardStep() {
@@ -981,8 +1037,8 @@
       ['sunset', 'Ton coach trail personnel.', 'Des semaines construites pour toi, des séances guidées et ta montre prête avant chaque sortie.', ''],
       ['summit', 'Tu veux quoi ?', 'Aucune date de course obligatoire.', choice('type', 'progression', 'Progresser', 'Côtes, vitesse et longues en rotation') + choice('type', 'entretien', 'Garder la forme', 'Un volume stable, toute l\'année') + choice('type', 'dplus', 'Encaisser du D+', 'Priorité à la montagne') + choice('type', 'vitesse', 'Aller plus vite', 'Blocs rapides et fractionné')],
       ['forest', 'Quand cours-tu ?', 'Coche tes jours : une séance par jour coché, 6 au maximum.', '<div class="choices">' + E.DAY_NAMES.map((n, k) => choice('days', k, n, '', 'checkbox')).join('') + '</div>'],
-      ['climb', 'Ton terrain ?', 'Je choisis les côtes en conséquence.', choice('terrain', 'vallonne', 'Collines et sentiers', 'Des montées de plus de 5 minutes') + choice('terrain', 'court', 'Côtes courtes', '') + choice('terrain', 'plat', 'Plutôt plat', 'Escaliers, rampes, tapis')],
-      ['ridge', 'Tes repères', 'Modifiables à tout moment. Laisse vide ce que tu ne connais pas.', '<div class="grid">' + field('vma', 'Vitesse maxi, VMA (km/h)', d.vma, 'type="number" step="0.1" min="8" max="26"') + field('ref10k', 'Allure 10 km', d.ref10k, '') + field('hrMax', 'FC max', d.hrMax, 'type="number"') + field('hrRest', 'FC repos', d.hrRest, 'type="number"') + '</div>']
+      ['climb', 'Ton terrain ?', 'Coche tout ce que tu as : je fais les deux.', choice('terrain', 'vallonne', 'Collines et sentiers', 'Des montées de plus de 5 minutes', 'checkbox') + choice('terrain', 'court', 'Côtes courtes', '', 'checkbox') + choice('terrain', 'plat', 'Terrains plats', 'Routes, chemins, piste', 'checkbox')],
+      ['ridge', 'Tes derniers chronos', 'Un seul suffit. Rien de récent ? Laisse vide.', raceFields(d) + '<div class="grid">' + field('hrMax', 'FC max (facultatif)', d.hrMax, 'type="number"') + field('hrRest', 'FC repos (facultatif)', d.hrRest, 'type="number"') + '</div>']
     ];
     const [img, title, sub, body] = pages[i];
     openDialog('<form id="wizard" class="wizard"><img class="bg" alt="" src="photos/' + img + '.jpg"><div class="veil"></div><div class="inner"><div class="segments">' + pages.map((_, k) => '<i class="' + (k <= i ? 'done' : '') + '"></i>').join('') + '</div>' +
@@ -990,23 +1046,168 @@
       '<button class="btn primary block" type="submit">' + (i === 0 ? 'Commencer' : i === pages.length - 1 ? 'Créer mon plan' : 'Continuer') + '</button>' +
       '<button class="btn ghost block" type="button" data-act="' + (i ? 'wizardBack' : 'skipWizard') + '">' + (i ? 'Retour' : 'Passer') + '</button></div></form>', 'full flush');
   }
+  /* ---------- Identification : le profil au premier lancement, puis « Bon retour » ---------- */
+  const firstName = () => String(state.profile.firstName || '').trim();
+  const avatarOk = v => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v || '') ? v : '';
+  const face = (cls, src, name) => avatarOk(src) ? '<img class="face ' + cls + '" alt="" src="' + src + '">' : '<span class="face ' + cls + '" aria-hidden="true">' + esc((name || '?').charAt(0).toUpperCase()) + '</span>';
+  const scene = (img, body) => '<img class="bg" alt="" src="photos/' + img + '.jpg"><div class="veil"></div><div class="inner"><div class="brand">' + A.LOGO + 'Trail Coach</div><div class="spacer"></div>' + body;
+  let draftAvatar = '';
+  /* Compte propre à l'appareil : rangé à part, il ne part ni dans l'export ni dans la synchro. */
+  const AUTH = 'trail-coach-auth';
+  const auth = () => { try { return JSON.parse(localStorage.getItem(AUTH)) || null; } catch (err) { return null; } };
+  const setAuth = a => { try { localStorage.setItem(AUTH, JSON.stringify(a)); } catch (err) { toast('Impossible d\'enregistrer le compte sur cet appareil.'); } };
+  const locked = () => { if (Account.online()) return !Account.session(); const a = auth(); return !a || !!a.out; };
+  /* Le mot de passe n'est jamais gardé en clair. Sans HTTPS ni localhost, le navigateur ne sait pas le chiffrer : e-mail seul. */
+  const canHash = !!(window.crypto && crypto.subtle);
+  const hex = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
+  async function digest(password, salt) {
+    if (!canHash) return '';
+    const enc = new TextEncoder(), key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+    return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 150000 }, key, 256));
+  }
+  const pwField = (label, mode) => canHash ? '<label for="f-pw">' + label + '</label><input id="f-pw" name="password" type="password" required minlength="6" autocomplete="' + mode + '">' : '';
+  const emailField = (value, fixed) => '<label for="f-mail">Adresse e-mail</label><input id="f-mail" name="email" type="email" required autocomplete="email"' + (fixed ? ' readonly' : '') + ' value="' + esc(value || '') + '">';
+  const note = () => '<p class="fine">' + (Account.online() ? 'Ton compte te suit sur tous tes appareils.' : 'Ton compte reste sur cet appareil.') + '</p>';
+  const link = (act, label) => '<button class="btn link block" type="button" data-act="' + act + '">' + label + '</button>';
+
+  function signup(edit) {
+    draftAvatar = avatarOk(state.profile.avatar);
+    openDialog('<form id="signup" class="wizard"' + (edit ? ' data-edit="1"' : '') + '>' + scene('summit', '<h2>' + (edit ? 'Mon profil' : 'Crée ton compte.') + '</h2><p>Ton programme, à ton nom.</p>' +
+      '<label class="picker" for="avatarFile"><span id="avatarPreview">' + face('big', draftAvatar, firstName()) + '</span><small>Ajouter ma photo (facultatif)</small></label><input type="file" id="avatarFile" accept="image/*" hidden>' +
+      '<label for="f-who">Ton prénom</label><input id="f-who" name="firstName" maxlength="30" required autocomplete="given-name" value="' + esc(firstName()) + '">' +
+      emailField(Account.online() ? (Account.session() || {}).email : (auth() || {}).email, edit && Account.online()) + (edit ? '' : pwField('Mot de passe (6 caractères minimum)', 'new-password')) +
+      '<button class="btn primary block" type="submit">' + (edit ? 'Enregistrer' : 'Créer mon compte') + '</button>' +
+      (edit ? '<button class="btn link block" type="button" data-act="close">Annuler</button>' : (Account.online() ? link('backToLogin', 'J\'ai déjà un compte') : '') + note()) + '</div>') + '</form>', 'full flush');
+  }
+  async function saveSignup(form) {
+    const f = new FormData(form), name = f.get('firstName').trim(), email = f.get('email').trim().toLowerCase(), edit = !!form.dataset.edit;
+    if (!name) return toast('Écris ton prénom.');
+    const p = state.profile, isNew = !p.since;
+    let confirm = false;
+    if (Account.online()) {
+      if (!edit) {
+        try { confirm = await Account.signUp(email, f.get('password')) === 'confirm'; }
+        catch (err) { return toast(err.message); }
+      }
+    } else if (edit) setAuth(Object.assign({}, auth(), { email }));
+    else {
+      const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+      setAuth({ email, salt, hash: await digest(f.get('password') || '', salt), out: false });
+    }
+    p.firstName = name; p.avatar = draftAvatar; p.since = p.since || E.toISO(new Date());
+    save(); render(); seen();
+    if (confirm) return waitConfirm(email, f.get('password'));
+    if (isNew && !p.configured) { startWizard(); wizard.i = 1; wizard.signup = true; return wizardStep(); }
+    closeDialog();
+    if (isNew) ready();
+  }
+  function login(reset) {
+    const cloud = Account.online();
+    openDialog('<form id="login" class="wizard"' + (reset ? ' data-reset="1"' : '') + '>' + scene('sunset', '<h2>' + (reset ? 'Mot de passe oublié.' : 'Connexion') + '</h2><p>' +
+      (!reset ? 'Content de te revoir.' : cloud ? 'Je t\'envoie un lien par e-mail.' : 'Écris l\'e-mail de ce compte, puis ton nouveau mot de passe.') + '</p>' +
+      emailField('') + (reset && cloud ? '' : pwField(reset ? 'Nouveau mot de passe' : 'Mot de passe', reset ? 'new-password' : 'current-password')) +
+      '<button class="btn primary block" type="submit">' + (!reset ? 'Se connecter' : cloud ? 'Envoyer le lien' : 'Enregistrer et entrer') + '</button>' +
+      (reset ? link('backToLogin', 'Retour') : (canHash || cloud ? link('forgot', 'Mot de passe oublié ?') : '') + (cloud ? link('createAccount', 'Créer un compte') : '')) + note() + '</div>') + '</form>', 'full flush');
+  }
+  /* En attente du clic dans l'e-mail : les identifiants restent en mémoire, un seul bouton suffit pour entrer. */
+  let pending = null;
+  function waitConfirm(email, password) {
+    pending = { email, password };
+    openDialog('<div class="wizard">' + scene('ridge', '<h2>Vérifie tes e-mails.</h2><p>Je viens d\'écrire à <b>' + esc(email) + '</b>.</p>' +
+      '<ul class="hello"><li><b>1</b><span>Ouvre l\'e-mail « Confirm your signup »</span></li><li><b>2</b><span>Touche le lien dedans</span></li><li><b>3</b><span>Reviens ici</span></li></ul>' +
+      '<button class="btn primary block" data-act="confirmed">C\'est fait, entrer</button>' + link('resend', 'Renvoyer l\'e-mail') + link('createAccount', 'Changer d\'adresse') +
+      '<p class="fine">Rien reçu ? Regarde dans les indésirables.</p></div>') + '</div>', 'full flush');
+  }
+  /* quiet : nouvel essai au retour sur l'app, sans message si l'adresse n'est pas encore confirmée. */
+  async function confirmed(quiet) {
+    if (!pending || Account.session()) return;
+    try { await Account.signIn(pending.email, pending.password); }
+    catch (err) { if (quiet !== true) toast(err.message); return; }
+    pending = null;
+    await enter();
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) confirmed(true); });
+
+  /* Après un lien « mot de passe oublié » reçu par e-mail. */
+  function choosePassword() {
+    openDialog('<form id="newpw" class="wizard">' + scene('sunset', '<h2>Nouveau mot de passe.</h2><p>Choisis-le, puis c\'est reparti.</p>' +
+      pwField('Nouveau mot de passe', 'new-password') + '<button class="btn primary block" type="submit">Enregistrer</button></div>') + '</form>', 'full flush');
+  }
+  async function enter() {
+    try { await Account.sync(); } catch (err) { toast('Synchro impossible pour l\'instant : ' + err.message); }
+    closeDialog(); goto('week');
+    if (!firstName()) return signup(true);
+    if (!state.profile.configured) { startWizard(); wizard.i = 1; wizard.signup = true; return wizardStep(); }
+    welcome();
+  }
+  async function doLogin(form) {
+    const f = new FormData(form), email = f.get('email').trim().toLowerCase(), password = f.get('password') || '';
+    if (Account.online()) {
+      try {
+        if (form.dataset.reset) { await Account.recover(email); login(); return toast('Si un compte existe, le lien est parti. Regarde tes e-mails.'); }
+        await Account.signIn(email, password);
+      } catch (err) { return toast(err.message); }
+      return enter();
+    }
+    const a = auth();
+    if (!a || email !== a.email) return toast('Aucun compte avec cette adresse sur cet appareil.');
+    if (form.dataset.reset) a.hash = await digest(password, a.salt);
+    else if (a.hash && await digest(password, a.salt) !== a.hash) return toast('Mot de passe incorrect.');
+    a.out = false; setAuth(a); closeDialog(); goto('week'); welcome();
+  }
+  async function logout() {
+    if (Account.online()) await Account.signOut();
+    else setAuth(Object.assign({}, auth(), { out: true }));
+    try { sessionStorage.removeItem('trail-coach-hello'); } catch (err) { /* navigation privée */ }
+    login();
+  }
+  const gate = () => {
+    if (Account.online()) { if (!Account.session()) { if (Account.linked()) login(); else signup(); } }
+    else if (!auth()) signup(); else if (auth().out) login();
+  };
+  const seen = () => { try { sessionStorage.setItem('trail-coach-hello', '1'); } catch (err) { /* navigation privée */ } };
+  const wasSeen = () => { try { return !!sessionStorage.getItem('trail-coach-hello'); } catch (err) { return false; } };
+  const upcoming = () => current.sessions.filter(s => s.sport !== 'rest' && dateOf(s) >= todayISO() && !entryFor(s.id));
+  const sessionLine = s => '<li><b>' + esc(longDate(E.fromISO(dateOf(s)))) + '</b><span>' + esc(title(s)) + ' · ' + fmtMin(s.min) + '</span></li>';
+  function ready() {
+    openDialog('<div class="wizard">' + scene('ridge', '<h2>Ton programme est prêt, ' + esc(firstName()) + '.</h2><p>Qualité, footing, sortie longue : voici ta semaine.</p>' +
+      '<ul class="hello">' + current.sessions.filter(s => s.sport === 'run').map(sessionLine).join('') + '</ul>' +
+      '<button class="btn primary block" data-act="close">C\'est parti</button></div>') + '</div>', 'full flush');
+  }
+  function welcome() {
+    seen();
+    const next = upcoming()[0], n = streak();
+    openDialog('<div class="wizard">' + scene('sunset', face('big', state.profile.avatar, firstName()) + '<h2>Bon retour, ' + esc(firstName()) + '.</h2>' +
+      '<p>' + (n > 1 ? n + ' semaines d\'affilée. On continue la série ?' : 'Une séance à la fois. La prochaine t\'attend.') + '</p>' +
+      (next ? '<ul class="hello">' + sessionLine(next) + '</ul>' : '<p>Semaine bouclée, profite de la récupération.</p>') +
+      '<button class="btn primary block" data-act="close">Voir ma semaine</button></div>') + '</div>', 'full flush');
+  }
+
   function startWizard() {
     const p = state.profile;
-    wizard = { i: 0, data: { type: state.mode.type === 'objectif' ? 'progression' : state.mode.type, days: p.days.slice(), terrain: p.terrain, vma: p.vma, ref10k: p.ref10k, hrMax: p.hrMax, hrRest: p.hrRest } };
+    wizard = { i: 0, data: { type: state.mode.type === 'objectif' ? 'progression' : state.mode.type, days: p.days.slice(), terrain: p.terrain === 'mixte' ? ['vallonne', 'plat'] : [p.terrain], hrMax: p.hrMax, hrRest: p.hrRest } };
     wizardStep();
   }
   function wizardNext(form) {
     const f = new FormData(form), d = wizard.data;
     if (wizard.i === 2) { if (!f.getAll('days').length) return toast('Coche au moins un jour.'); d.days = f.getAll('days').map(Number); }
+    else if (wizard.i === 3) { if (!f.getAll('terrain').length) return toast('Coche au moins un terrain.'); d.terrain = f.getAll('terrain'); }
     else for (const [k, v] of f.entries()) d[k] = v;
     if (wizard.i < 4) { wizard.i++; return wizardStep(); }
-    if (d.ref10k && !E.parsePace(d.ref10k)) return toast('Allure attendue au format 4:26.');
+    const perf = racesFrom(d);
+    if (perf === false) return toast(BAD_TIME);
     const p = state.profile;
-    ['terrain', 'vma', 'ref10k', 'hrMax', 'hrRest'].forEach(k => { p[k] = d[k]; });
+    ['hrMax', 'hrRest'].forEach(k => { p[k] = d[k]; });
+    const has = v => d.terrain.includes(v);
+    p.terrain = has('vallonne') ? (has('plat') ? 'mixte' : 'vallonne') : has('court') ? 'court' : 'plat';
+    if (perf) Object.assign(p, perf);
     p.days = d.days; p.sessions = Math.min(6, d.days.length); p.longDay = d.days.includes(6) ? 6 : d.days.includes(5) ? 5 : d.days[d.days.length - 1];
     p.configured = true;
     if (state.mode.type !== 'objectif') state.mode.type = d.type;
-    save(); closeDialog(); goto('week'); toast('Ton plan est prêt.');
+    if (wizard.fresh) state.cycleStart = E.toISO(E.mondayOf(new Date()));
+    const fromSignup = wizard.signup;
+    save(); closeDialog(); goto('week');
+    if (fromSignup) ready(); else toast('Ton plan est prêt.');
   }
 
   /* ---------- Feuilles d'action ---------- */
@@ -1145,6 +1346,14 @@
     import: () => $('#file').click(),
     restart: () => { state.cycleStart = E.toISO(E.mondayOf(new Date())); save(); toast('Cette semaine est la semaine 1.'); },
     wizard: startWizard,
+    editProfile: () => signup(true),
+    logout,
+    forgot: () => login(true),
+    backToLogin: () => login(),
+    createAccount: () => signup(),
+    confirmed: () => confirmed(),
+    resend: () => pending && Account.resend(pending.email).then(() => toast('E-mail renvoyé.'), err => toast(err.message)),
+    newPlan: () => { startWizard(); wizard.fresh = true; },
     wizardBack: () => { wizard.i--; wizardStep(); },
     skipWizard: () => { state.skipped = true; save(); closeDialog(); }
   };
@@ -1158,9 +1367,14 @@
 
   /* ---------- Rendu et événements ---------- */
   const TABS = [['week', 'run', 'Courir'], ['progress', 'bars', 'Progression'], ['map', 'plan', 'Carte'], ['settings', 'user', 'Moi']];
-  const PARENT = { prefs: 'settings' };
+  const PARENT = { prefs: 'settings', plan: 'settings' };
+  let lensAt = 0;
   function tabRow(on) {
-    return '<div class="tabrow"><nav aria-label="Sections">' + TABS.map(([id, ic, label]) =>
+    /* La goutte de verre glisse de l'onglet précédent vers le nouveau. */
+    const i = TABS.findIndex(t => t[0] === on), from = lensAt;
+    if (i >= 0) lensAt = i;
+    const lens = i < 0 ? '' : '<span class="lens' + (from !== i ? ' move' : '') + '" style="--i:' + i + ';--from:' + from + '" aria-hidden="true"></span>';
+    return '<div class="tabrow"><nav aria-label="Sections">' + lens + TABS.map(([id, ic, label]) =>
       '<button class="' + (on === id ? 'on' : '') + '" data-act="goto" data-tab="' + id + '"' + (on === id ? ' aria-current="page"' : '') + '>' + icon(ic) + label + '</button>').join('') +
       '</nav><button class="fab' + (on === 'coach' ? ' on' : '') + '" data-act="goto" data-tab="coach" aria-label="Parler au coach">' + icon('chat') + '</button></div>';
   }
@@ -1174,7 +1388,7 @@
     }
     const tabs = (tab === 'week' ? challenge() : '') + tabRow(PARENT[tab] || tab);
     $('#tabbar').innerHTML = (tab === 'coach' ? '<form id="chatForm" class="chatbar"><input name="q" placeholder="Une question pour tes coachs ?" autocomplete="off" aria-label="Ta question" maxlength="300"><button aria-label="Envoyer">' + icon('send') + '</button></form>' : '') + tabs;
-    app.innerHTML = { week: viewWeek, progress: viewProgress, map: viewMap, coach: viewCoach, settings: viewMe, prefs: viewSettings }[tab]();
+    app.innerHTML = { week: viewWeek, progress: viewProgress, map: viewMap, coach: viewCoach, settings: viewMe, prefs: viewSettings, plan: viewPlan }[tab]();
     const box = $('#swipe');
     if (box) {
       box.addEventListener('scroll', syncSwipe, { passive: true });
@@ -1191,13 +1405,18 @@
     const el = ev.target.closest('[data-act]');
     if (el && actions[el.dataset.act]) actions[el.dataset.act](el);
   });
-  dialog.addEventListener('close', () => { if (!dialog.open) P.stop(); });
+  // Tant qu'on n'est pas connecté, l'écran de connexion ne se ferme pas (touche Échap comprise).
+  dialog.addEventListener('cancel', ev => { if (locked()) ev.preventDefault(); });
+  dialog.addEventListener('close', () => { if (!dialog.open) { P.stop(); if (locked()) gate(); } });
 
   document.addEventListener('submit', ev => {
     ev.preventDefault();
     const form = ev.target, f = new FormData(form);
     if (form.id === 'settings') return saveSettings(form);
     if (form.id === 'wizard') return wizardNext(form);
+    if (form.id === 'signup') return saveSignup(form);
+    if (form.id === 'login') return doLogin(form);
+    if (form.id === 'newpw') return Account.newPassword(f.get('password')).then(enter, err => toast(err.message));
     if (form.id === 'chatForm') return ask(f.get('q'));
     if (form.id === 'painForm') return setMods({ pain: { area: f.get('area'), level: Number(f.get('level')) }, intensity: 0 });
     if (form.id === 'timeForm') return setMods({ limit: { sessions: Number(f.get('sessions')), maxMin: Number(f.get('maxMin')) } });
@@ -1236,6 +1455,15 @@
         if (savePhotos()) { render(); toast('Photos ajoutées.'); } else photos = before;
       }).catch(() => toast('Image illisible.'));
     }
+    if (t.id === 'avatarFile' && t.files[0]) {
+      createImageBitmap(t.files[0]).then(img => {
+        const c = document.createElement('canvas'), side = Math.min(img.width, img.height);
+        c.width = c.height = 240;
+        c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 240, 240);
+        draftAvatar = c.toDataURL('image/jpeg', 0.8);
+        $('#avatarPreview').innerHTML = face('big', draftAvatar);
+      }).catch(() => toast('Image illisible.'));
+    }
     if (t.id === 'gpxfile' && t.files[0]) {
       t.files[0].text().then(importGpx).catch(() => toast('GPX illisible : rien n\'a été ajouté.')).finally(() => { t.value = ''; });
     }
@@ -1255,7 +1483,26 @@
 
   save();
   render();
-  if (!state.profile.configured && !state.skipped) startWizard();
+  if (Account.online() && location.hash.includes('access_token=')) {
+    const hash = location.hash;
+    history.replaceState(null, '', location.pathname);
+    Account.fromLink(hash).then(type => type === 'recovery' ? choosePassword() : enter(), err => { toast(err.message); gate(); });
+  }
+  else if (locked()) gate();
+  else if (!wasSeen()) welcome();
+  const blank = () => { const s = E.defaultState(new Date()); return s; };
+  const adopt = next => {
+    state = normalize(next);
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (err) { storageOk = false; }
+    render();
+  };
+  Account.start({
+    get: () => state,
+    apply: adopt,
+    reset: () => adopt(blank()),
+    expired: () => login(),
+    fail: () => toast('Synchro indisponible : tes données restent sur cet appareil.')
+  });
   Cloud.start({
     get: () => state,
     apply: next => {

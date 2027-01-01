@@ -89,12 +89,37 @@
     return 3600 / ((num(profile.vma) || 14) * 0.8);
   }
 
+  /* Chronos récents → VMA et allure 10 km. Part de la VMA tenue selon la distance (repères usuels). */
+  const VMA_SHARE = [[3, 0.98], [5, 0.94], [10, 0.89], [21.1, 0.83], [42.2, 0.78]];
+  function parseTime(text, km) {
+    const parts = String(text || '').trim().replace(/h/i, ':').replace(/[′'"]+$/, '').replace(/[′']/, ':').split(':').filter(x => x !== '').map(Number);
+    if (parts.length < 2 || parts.length > 3 || parts.some(x => !(x >= 0))) return 0;
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    // « 1:35 » sur un semi veut dire 1 h 35, « 42:30 » sur 10 km veut dire 42 min 30.
+    return km >= 15 && parts[0] < 10 ? parts[0] * 3600 + parts[1] * 60 : parts[0] * 60 + parts[1];
+  }
+  function shareAt(km) {
+    const k = clamp(km, 3, 42.2), i = Math.max(1, VMA_SHARE.findIndex(x => x[0] >= k));
+    const [a, fa] = VMA_SHARE[i - 1], [b, fb] = VMA_SHARE[i];
+    return fa + (fb - fa) * Math.log(k / a) / Math.log(b / a);
+  }
+  /* races : [{ km, sec }]. On garde la meilleure performance. */
+  function fromRaces(races) {
+    const ok = races.filter(r => r.km >= 1.5 && r.km <= 100 && r.sec / r.km >= 160 && r.sec / r.km <= 600)
+      .map(r => Object.assign({ vma: r.km * 3600 / r.sec / shareAt(r.km) }, r));
+    if (!ok.length) return null;
+    const best = ok.reduce((a, b) => b.vma > a.vma ? b : a);
+    const ten = ok.find(r => r.km === 10) === best ? best.sec : best.sec * Math.pow(10 / best.km, 1.06);
+    return { vma: Math.round(best.vma * 10) / 10, ref10k: fmtPace(ten / 10) };
+  }
+
   /* Repères d'allure sur PLAT uniquement, en secondes/km : [rapide, lent]. */
   function paceRange(profile, effort, bump) {
     const ref = refPace(profile);
     const vmaPace = 3600 / (num(profile.vma) || 14);
     const nudge = 1 - 0.015 * (bump || 0);
     switch (effort) {
+      case 'recover': return [ref * 1.18, ref * 1.26];   // échauffement, récup, retour au calme
       case 'easy': return [Math.max(ref * 1.04, ref * 1.08 * nudge), ref * 1.18 * nudge];
       case 'steady': return [ref * 1.04 * nudge, ref * 1.09 * nudge];
       case 'threshold': return [ref * 0.99, ref * 1.05];
@@ -144,7 +169,7 @@
     Object.assign({ type, name, sec, effort, note: note || '' }, extra || {});
   const open = (type, name, effort, note) => step(type, name, 0, effort, note);
   const rep = (reps, steps) => ({ repeat: reps, steps });
-  const warm = (min, note) => step('warmup', 'Échauffement', min * 60, 'easy', note || 'Progressif, finis avec 3 accélérations courtes.');
+  const warm = (min, note) => step('warmup', 'Échauffement', min * 60, 'recover', note || 'Progressif, finis avec 3 accélérations courtes.');
   const cool = min => step('cooldown', 'Retour au calme', min * 60, 'recover', 'Relâché, marche les 2 dernières minutes.');
 
   function stepSeconds(s) {
@@ -176,7 +201,7 @@
       };
     },
     hillsLong(total, c) {
-      const short = c.terrain !== 'vallonne';
+      const short = c.terrain !== 'vallonne' && c.terrain !== 'mixte';
       const work = short ? 2 : clamp(4 + Math.floor(c.level / 2), 3, 7);
       const w = wu(total), k = cd(total);
       const reps = fit(clamp((short ? 7 : 4) + Math.floor(c.level / 2), 3, 9), work * 1.8, total - w - k - 5);
@@ -240,7 +265,7 @@
       const w = wu(total), k = cd(total);
       while (min > 5 && w + k + reps * (min + 2) > total + 10) min -= 1;
       const main = rep(reps, [
-        step('interval', 'Bloc rapide', min * 60, 'threshold', 'Quelques mots possibles, pas une phrase. Ne pars pas trop vite.', { flat: c.terrain === 'plat' }),
+        step('interval', 'Bloc rapide', min * 60, 'threshold', 'Quelques mots possibles, pas une phrase. Ne pars pas trop vite.', { flat: c.terrain === 'plat' || c.terrain === 'mixte' }),
         step('recover', 'Petit trot', 120, 'recover', '')
       ]);
       const rest = fill(total, w + k + stepSeconds(main) / 60);
@@ -274,7 +299,7 @@
         step('run', 'Montée active', climb * 60, 'hike', 'Marche vite dès que la pente dépasse ta foulée efficace.')
       ]);
       // Un seul bloc : pas de répétition (la montre attend au moins 2 tours).
-      const steps = [step('warmup', 'Départ progressif', 15 * 60, 'easy', 'Ne pars pas au rythme d\'un 10 km.')]
+      const steps = [step('warmup', 'Départ progressif', 15 * 60, 'recover', 'Ne pars pas au rythme d\'un 10 km.')]
         .concat(blocks > 1 ? [main] : main.steps);
       if (finish) steps.push(step('run', 'Fin tonique', finish * 60, 'steady', 'Termine avec du rythme, technique propre.'));
       steps.push(cool(end));
@@ -288,7 +313,7 @@
       ]);
       const prog = c.level >= 1 ? Math.min(20, Math.round(total * 0.3)) : 0;
       const run = fill(total, 10 + prog + stepSeconds(main) / 60);
-      const steps = [step('warmup', 'Mise en route', 10 * 60, 'easy', ''),
+      const steps = [step('warmup', 'Mise en route', 10 * 60, 'recover', ''),
         step('run', 'Footing vivant', run * 60, 'easy', 'Foulée dynamique, sensations avant chrono. Aucune alerte d\'allure.')];
       if (prog) steps.push(step('run', 'Fin progressive', prog * 60, 'steady', 'Accélère sans te mettre dans le rouge.'));
       steps.push(main);
@@ -612,13 +637,20 @@
     }
 
     const days = pickDays(p, items.length);
-    const others = days.others.slice();
+    // Toujours dans le même ordre sur la semaine : qualité, footing, (qualité, footing), puis la sortie longue.
     const longIdx = items.findIndex(i => i.slot === 'long');
     const dayOf = items.map((i, idx) => idx === longIdx ? days.longDay : null);
-    // Les séances intenses prennent les jours les mieux espacés.
-    items.map((i, idx) => idx).filter(idx => idx !== longIdx)
-      .sort((a, b) => items[a].prio - items[b].prio)
-      .forEach(idx => { dayOf[idx] = others.length ? others.shift() : days.longDay; });
+    const free0 = days.others.slice(0, items.length - (longIdx < 0 ? 0 : 1)).sort((a, b) => a - b);
+    // La récupération va de préférence au lendemain de la sortie longue.
+    const recIdx = items.findIndex(i => i.slot === 'rec');
+    if (recIdx >= 0 && free0.length) {
+      const after = free0.indexOf((days.longDay + 1) % 7);
+      dayOf[recIdx] = free0.splice(after < 0 ? free0.length - 1 : after, 1)[0];
+    }
+    const ORDER = ['key1', 'easy1', 'key2', 'easy2'];
+    items.map((i, idx) => idx).filter(idx => idx !== longIdx && idx !== recIdx)
+      .sort((a, b) => ORDER.indexOf(items[a].slot) - ORDER.indexOf(items[b].slot))
+      .forEach(idx => { dayOf[idx] = free0.length ? free0.shift() : days.longDay; });
 
     const ctx = { level, cycle: cyc.number, terrain: p.terrain, light, dFactor, profile: p };
     const out = items.map((i, idx) => finalize(BUILDERS[i.kind](i.dur, ctx),
@@ -676,7 +708,7 @@
 
   const api = {
     DAY_NAMES, THEMES, MODES, PAIN_AREAS, FEEL, defaultState, toISO, fromISO, addDays, mondayOf, weeksBetween,
-    parsePace, fmtPace, refPace, paceRange, hrRange, hrMethod, generateWeek, weekStats, cycleInfo, raceInfo, review, suggestPace,
+    parsePace, fmtPace, parseTime, fromRaces, refPace, paceRange, hrRange, hrMethod, generateWeek, weekStats, cycleInfo, raceInfo, review, suggestPace,
     drift, alerts, stepSeconds, num
   };
   root.TrailEngine = api;
