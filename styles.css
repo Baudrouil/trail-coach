@@ -705,3 +705,27 @@ dialog.ask .btn { margin-top: 8px; }
 .watchline:active { background: color-mix(in srgb, var(--green) 30%, transparent); }
 
 .wizard .btn.link { background: none; border: 0; color: #d6dae1; text-decoration: underline; margin-top: 6px; }
+
+/* Course guidée au téléphone */
+.golive { margin-bottom: 10px; }
+.player.live { text-align: center; }
+.player.live .inner { background: var(--bg, #0a0c10); }
+.player.live .segments { display: flex; gap: 3px; margin: 12px 0 18px; }
+.player.live .segments i { flex: 1; height: 4px; border-radius: 2px; background: #ffffff2e; }
+.player.live .segments i.done { background: #fff; }
+.player.live .segments i.now { background: var(--red); }
+.player.live h3, .player.live .note { text-align: left; }
+.liveclock { margin: auto 0 6px; }
+.liveclock b { display: block; font: 800 clamp(64px, 22vw, 108px)/1 var(--mono); }
+.liveclock small, .livepace small, .livestats small { display: block; color: var(--muted); font: 700 12px var(--mono); text-transform: uppercase; }
+.livepace { display: flex; margin: 14px 0; }
+.livepace > div { flex: 1; min-width: 0; }
+.livepace b { font: 800 34px var(--mono); }
+.livepace b.on { color: #2fe08a; }
+.livepace b.off { color: #ff7a2f; }
+.livestats { display: flex; justify-content: space-between; margin-bottom: auto; }
+.livestats > div { flex: 1; }
+.livestats b { font: 800 19px var(--mono); }
+.livehint { color: var(--muted); font-size: 13px; min-height: 18px; }
+.livectl { display: grid; gap: 8px; }
+.liverow { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 8px; }
