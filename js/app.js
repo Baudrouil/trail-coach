@@ -968,7 +968,7 @@
     return '<div class="subhead"><button class="round" data-act="goto" data-tab="week" aria-label="Retour">' + icon('back') + '</button><h3>Paramètres</h3></div>' +
       '<button class="me" data-act="editProfile">' + face('', state.profile.avatar, firstName()) + '<span><b>' + esc(firstName() || 'Mon profil') + '</b><small>' +
       (state.profile.since ? 'Membre depuis ' + E.fromISO(state.profile.since).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : 'Ajoute ton prénom') + '</small></span>' + icon('chevron') + '</button>' +
-      group('Ton profil', [row('prefs', 'user', 'Compte et repères', to('physio')), row('prefs', 'calendar', 'Mon entraînement', to('mode')), row('watchGuide', 'watch', 'Montre Garmin'),
+      group('Ton profil', [row('prefs', 'user', 'Compte et repères', to('physio')), row('prefs', 'calendar', 'Mon entraînement', to('mode')), row('watchGuide', 'watch', 'Montre Garmin'), row('wireless', 'watch', 'Envoi sans câble'),
         row('runner', 'radar', 'Ma carte coureur'), row('prefs', 'journal', 'Mes données et sauvegarde', to('backup'))]) +
       group('Centre d\'aide', [row('faq', 'info', 'FAQ'), row('guide', 'bolt', 'Les intensités'), row('formeInfo', 'progress', 'Comment la forme est calculée')]) +
       group('Paramètres', [row('prefs', 'share', 'Photos des séances', to('photos')), row('logout', 'back', 'Se déconnecter')]) +
@@ -1156,6 +1156,7 @@
     a.out = false; setAuth(a); closeDialog(); goto('week'); welcome();
   }
   async function logout() {
+    G.setKey('');
     if (Account.online()) await Account.signOut();
     else setAuth(Object.assign({}, auth(), { out: true }));
     try { sessionStorage.removeItem('trail-coach-hello'); } catch (err) { /* navigation privée */ }
@@ -1222,6 +1223,39 @@
   }
   function preview(text) {
     openDialog(bar('Export') + '<pre id="preview">' + esc(text) + '</pre><button class="btn primary block" data-act="copy">Copier</button>');
+  }
+
+  /* Sur téléphone, Garmin Connect ne sait pas lire un fichier .fit de séance (chargement sans fin) : on n'en propose pas l'ouverture. */
+  const onPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const G = window.TrailGarmin;
+  let watchId = '';
+  /* Réglage unique de l'envoi sans câble ; les étapes à recopier restent en secours. */
+  function watchSetup(s) {
+    watchId = s ? s.id : '';
+    openDialog(bar('Sans câble') + '<p>Ta séance passe par <b>Intervals.icu</b> (gratuit), qui la pousse dans Garmin Connect. À régler une seule fois.</p>' +
+      '<ol><li>Crée un compte sur <a href="https://intervals.icu" target="_blank" rel="noopener">intervals.icu</a>.</li>' +
+      '<li>Dans <b>Settings</b>, connecte Garmin et coche <b>Upload planned workouts</b>.</li>' +
+      '<li>Toujours dans Settings, section <b>Developer Settings</b>, copie ta <b>API Key</b>.</li></ol>' +
+      '<form id="icu"><label for="f-icu">Colle ta clé ici</label><input id="f-icu" name="key" type="password" autocomplete="off" required value="' + esc(G.key()) + '">' +
+      '<button class="btn primary block" type="submit">' + (s ? 'Enregistrer et envoyer' : 'Enregistrer') + '</button></form>' +
+      '<p class="muted">La clé reste sur cet appareil. Elle donne accès à ton compte Intervals.icu.</p>' +
+      (G.key() ? '<button class="btn block" data-act="icuRemove">Retirer la clé</button>' : '') +
+      (s ? '<h4>Sinon, à recopier dans Garmin Connect (Entraînements)</h4><pre id="preview">' + esc(X.toText(s, state.profile)) + '</pre><button class="btn block" data-act="copy">Copier les étapes</button>' : ''));
+  }
+  async function sendWatch(s) {
+    toast('Envoi en cours…');
+    const date = dateOf(s) < todayISO() ? todayISO() : dateOf(s);
+    try { await G.send([{ session: s, date }], state.profile); }
+    catch (err) { return toast(err.message); }
+    openDialog(bar('Envoyée') + '<p><b>' + esc(title(s)) + '</b> est partie, pour le ' + esc(longDate(E.fromISO(date))) + '.</p>' +
+      '<ol><li>Ouvre <b>Garmin Connect</b> et laisse la montre se synchroniser.</li><li>Sur la montre : Course ou Trail, maintiens <b>UP</b>, Entraînement &gt; Mes entraînements ou Calendrier.</li></ol>' +
+      '<p class="muted">Compte quelques minutes la première fois.</p>');
+  }
+  function saveIcu(form) {
+    G.setKey(new FormData(form).get('key'));
+    const s = watchId && find(watchId);
+    if (s) return sendWatch(s);
+    closeDialog(); toast('Clé enregistrée.');
   }
 
   /* ---------- Actions ---------- */
@@ -1328,6 +1362,8 @@
     },
     fit: el => {
       const s = find(el.dataset.id);
+      if (G.key()) return sendWatch(s);
+      if (onPhone()) return watchSetup(s);
       download(X.fileName(s, dateOf(s)), X.buildFit(s, state.profile), 'application/octet-stream');
       toast(Cloud.hosted ? 'Décompresse, puis copie le .fit dans GARMIN/NewFiles/.' : 'À copier dans GARMIN/NewFiles/.');
     },
@@ -1351,6 +1387,8 @@
     forgot: () => login(true),
     backToLogin: () => login(),
     createAccount: () => signup(),
+    wireless: () => watchSetup(),
+    icuRemove: () => { G.setKey(''); closeDialog(); toast('Clé retirée de cet appareil.'); },
     confirmed: () => confirmed(),
     resend: () => pending && Account.resend(pending.email).then(() => toast('E-mail renvoyé.'), err => toast(err.message)),
     newPlan: () => { startWizard(); wizard.fresh = true; },
@@ -1416,6 +1454,7 @@
     if (form.id === 'wizard') return wizardNext(form);
     if (form.id === 'signup') return saveSignup(form);
     if (form.id === 'login') return doLogin(form);
+    if (form.id === 'icu') return saveIcu(form);
     if (form.id === 'newpw') return Account.newPassword(f.get('password')).then(enter, err => toast(err.message));
     if (form.id === 'chatForm') return ask(f.get('q'));
     if (form.id === 'painForm') return setMods({ pain: { area: f.get('area'), level: Number(f.get('level')) }, intensity: 0 });
