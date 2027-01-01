@@ -425,8 +425,8 @@
   }
 
   /* Allure cible : uniquement là où elle a un sens (plat, ou endurance tranquille). */
-  function targetPace(x, sport) {
-    if (sport !== 'run' || !(x.flat || (x.type !== 'interval' && (x.effort === 'easy' || x.effort === 'recover')))) return '';
+  function targetPace(x, s) {
+    if (s.sport !== 'run' || (!x.flat && E.isHilly(s)) || !(x.flat || (x.type !== 'interval' && (x.effort === 'easy' || x.effort === 'recover')))) return '';
     const r = E.paceRange(state.profile, x.effort, currentBump());
     return r ? E.fmtPace((r[0] + r[1]) / 2) + ' /km' : '';
   }
@@ -434,9 +434,9 @@
   const STEPWORD = { warmup: 'échauffement', cooldown: 'retour au calme', recover: 'récupération' };
   const stepWord = x => STEPWORD[x.type] || x.name.toLowerCase();
 
-  function stepLine(x, sport) {
-    const p = targetPace(x, sport);
-    return (x.sec ? short(x.sec) + ' ' : '') + esc(stepWord(x)) + (p ? ' à ' + p : sport === 'run' ? ' · ' + E.FEEL[x.effort][0].toLowerCase() : '');
+  function stepLine(x, s) {
+    const p = targetPace(x, s);
+    return (x.sec ? short(x.sec) + ' ' : '') + esc(stepWord(x)) + (p ? ' à ' + p : s.sport === 'run' ? ' · ' + E.FEEL[x.effort][0].toLowerCase() : '');
   }
 
   /* Coût énergétique de la course selon la pente (Minetti, 2002) : sert à convertir une allure plat en allure en côte. */
@@ -457,7 +457,7 @@
   function stepBig(x, s) {
     const effort = x.type === 'interval' || x.effort === 'threshold';
     const pace = effort ? effortPace(x, s) : null;
-    const easy = !effort && targetPace(x, s.sport);
+    const easy = !effort && targetPace(x, s);
     const hilly = HILLS.includes(s.kind) ? '↗ Montée' : s.kind === 'long' && state.profile.terrain !== 'plat' ? '∿ Vallonné' : x.flat ? '→ Plat' : '';
     const cols = [x.sec && ['Durée', short(x.sec)], pace && [pace.climb ? 'Allure en côte' : 'Allure cible', pace.text], easy && ['Allure cible', easy],
       s.sport === 'run' && ['Intensité cible', pills(x.effort)], hilly && ['Dénivelé', hilly]];
@@ -481,17 +481,18 @@
     const single = s.steps.length === 1;
     const effort = s.sport === 'run' && mainEffort(s);
     const headline = effort ? '<div class="mainfx"><span>Intensité de la séance</span><b>' + E.FEEL[effort][0] + '</b>' + pills(effort) + '</div>' : '';
-    return headline + '<div class="plan-steps">' + s.steps.map(x => {
+    const hills = E.isHilly(s) ? '<p class="muted">Avec ~' + s.dplus + ' m de montée, compte environ ' + E.fmtPace(s.min * 60 / s.km) + ' /km de moyenne. Ne vise pas une allure : garde le bon effort, quitte à marcher dans les côtes.</p>' : '';
+    return headline + hills + '<div class="plan-steps">' + s.steps.map(x => {
       if (x.repeat && !s.hard && x.steps[0].sec <= 30) {
         /* Petites accélérations de fin de footing : une ligne, pas le cœur de la séance. */
         return '<div class="row"><div><p>Pour finir : ' + x.repeat + ' accélérations de ' + x.steps[0].sec + ' s, relâchées<small>' + x.steps[1].sec + ' s de petit trot entre chaque. La séance reste tranquille.</small></p></div></div>';
       }
       if (x.repeat) {
         const [work, ...rest] = x.steps;
-        return '<div class="row rep"><em>' + x.repeat + 'x</em><div>' + stepBig(work, s) + rest.map(r => r.effort === 'threshold' ? stepBig(r, s) : '<p>' + stepLine(r, s.sport) + '</p>').join('') + '</div></div>';
+        return '<div class="row rep"><em>' + x.repeat + 'x</em><div>' + stepBig(work, s) + rest.map(r => r.effort === 'threshold' ? stepBig(r, s) : '<p>' + stepLine(r, s) + '</p>').join('') + '</div></div>';
       }
       const main = single || x.type === 'interval' || (x.type !== 'warmup' && x.type !== 'cooldown' && x.sec === Math.max(...s.steps.map(y => y.sec || 0)));
-      return '<div class="row">' + (main && s.sport === 'run' ? '<div>' + stepBig(x, s) + '</div>' : '<div><p>' + stepLine(x, s.sport) + (s.sport !== 'run' && x.note ? '<small>' + esc(x.note) + '</small>' : '') + '</p></div>') + '</div>';
+      return '<div class="row">' + (main && s.sport === 'run' ? '<div>' + stepBig(x, s) + '</div>' : '<div><p>' + stepLine(x, s) + (s.sport !== 'run' && x.note ? '<small>' + esc(x.note) + '</small>' : '') + '</p></div>') + '</div>';
     }).join('') + '</div>';
   }
 
@@ -941,7 +942,7 @@
     const steps = L.flatten(s.steps).map(x => {
       const effort = x.type === 'interval' || x.effort === 'threshold';
       const climb = effort ? effortPace(x, s) : null;
-      const shown = effort ? climb : targetPace(x, s.sport);
+      const shown = effort ? climb : targetPace(x, s);
       const r = E.paceRange(state.profile, x.effort === 'max' ? 'vma' : x.effort, currentBump());
       const alerts = state.profile.beep !== false && (x.alert || x.flat);
       return Object.assign({}, x, { feel: E.FEEL[x.effort][0], range: alerts && r ? r : null,

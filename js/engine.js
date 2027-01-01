@@ -356,6 +356,8 @@
 
   const SPEED = { recover: 1.28, easy: 1.13, steady: 1.06, threshold: 1.02, max: 1.1, hike: 2.0, drill: 1.3 };
 
+  /* Au-delà de 30 m de montée par km, une allure de plat ne veut plus rien dire. */
+  const isHilly = s => s.sport === 'run' && s.km > 0 && s.dplus / s.km >= 30;
   function finalize(raw, meta, ctx) {
     const s = Object.assign({ sport: 'run' }, raw, meta);
     let sec = 0, hard = 0, mod = 0;
@@ -700,7 +702,7 @@
 
   const api = {
     DAY_NAMES, THEMES, MODES, PAIN_AREAS, FEEL, defaultState, toISO, fromISO, addDays, mondayOf, weeksBetween,
-    parsePace, fmtPace, parseTime, fromRaces, refPace, paceRange, hrRange, hrMethod, generateWeek, weekStats, cycleInfo, raceInfo, review, suggestPace,
+    isHilly, parsePace, fmtPace, parseTime, fromRaces, refPace, paceRange, hrRange, hrMethod, generateWeek, weekStats, cycleInfo, raceInfo, review, suggestPace,
     drift, alerts, stepSeconds, num
   };
   root.TrailEngine = api;

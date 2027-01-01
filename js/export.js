@@ -111,11 +111,11 @@
     return m ? m + ' min' + (s ? ' ' + s + ' s' : '') : s + ' s';
   }
 
-  function targetText(s, profile, bump) {
+  function targetText(s, profile, bump, hilly) {
     const parts = [E.FEEL[s.effort][0]];
     const hr = E.hrRange(profile, s.effort);
     if (hr && s.sec >= 180) parts.push('FC ' + hr[0] + '-' + hr[1]);
-    const showPace = s.flat || (s.type === 'run' && s.effort === 'easy' && s.sec >= 180);
+    const showPace = s.flat || (!hilly && s.type === 'run' && s.effort === 'easy' && s.sec >= 180);
     const p = showPace ? E.paceRange(profile, s.effort, bump) : null;
     if (p) parts.push('repère plat ' + E.fmtPace(p[0]) + '-' + E.fmtPace(p[1]) + '/km');
     return parts.join(' · ');
@@ -128,7 +128,7 @@
         lines.push(indent + 'RÉPÉTER ' + s.repeat + ' fois :');
         walk(s.steps, indent + '    ');
       } else {
-        lines.push(indent + '- ' + s.name + ' : ' + fmtDur(s.sec) + ' [' + targetText(s, profile) + ']');
+        lines.push(indent + '- ' + s.name + ' : ' + fmtDur(s.sec) + ' [' + targetText(s, profile, undefined, E.isHilly(session)) + ']');
         if (s.note) lines.push(indent + '    ' + s.note);
       }
     });
