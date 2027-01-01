@@ -121,6 +121,25 @@
   }
   const onShow = () => { if (document.visibilityState === 'visible') lockScreen(); };
 
+  /* Mode poche : écran noir, appuis ignorés. L'écran reste allumé pour garder le GPS et la voix. */
+  function pocket() {
+    if (!live || live.shade) return;
+    const el = document.createElement('div');
+    el.className = 'pocket';
+    el.innerHTML = '<b></b><span>Mode poche<br>Maintiens le doigt 2 secondes pour revenir</span>';
+    let hold = null;
+    const release = () => { clearTimeout(hold); el.classList.remove('holding'); };
+    el.addEventListener('pointerdown', () => {
+      release(); el.classList.add('holding');
+      hold = setTimeout(() => { el.remove(); if (live) live.shade = null; }, 2000);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => el.addEventListener(n, release));
+    el.addEventListener('contextmenu', ev => ev.preventDefault());
+    live.shade = el;
+    live.box.appendChild(el);
+    draw();
+  }
+
   function stop() {
     if (!live) return;
     clearInterval(live.handle);
@@ -214,12 +233,15 @@
         '<div class="liveclock"><b id="lLeft"></b><small>' + (over ? 'temps total' : s.sec ? 'restant sur cette étape' : 'sur cette étape') + '</small></div>' +
         '<div class="livepace"><div><small>Ton allure</small><b id="lPace"></b></div><div><small>' + (over || !s.goal ? 'Effort' : 'Allure visée') + '</small><b>' + (over ? '—' : s.goal ? pace(s.goal) : s.feel) + '</b></div></div>' +
         '<div class="livestats"><div><small>Distance</small><b id="lDist"></b></div><div><small>Temps</small><b id="lTime"></b></div><div><small>Montée</small><b id="lUp"></b></div></div>' +
-        '<p class="livehint">' + (state === 'ready' ? 'Garde l\'écran allumé et l\'app ouverte : écran verrouillé, le GPS et la voix s\'arrêtent.' : over ? '' : nxt ? 'Ensuite : ' + nxt.name : 'Dernière étape') + '</p>' +
+        '<p class="livehint">' + (state === 'ready' ? 'Ne verrouille pas le téléphone : le GPS et la voix s\'arrêteraient. Pour le ranger, utilise le mode poche.' : over ? '' : nxt ? 'Ensuite : ' + nxt.name : 'Dernière étape') + '</p>' +
         '<div class="livectl">' + (over ? '<button class="btn primary block" data-act="liveFinish">Enregistrer ma séance</button>' :
           state === 'ready' ? '<button class="btn primary block" data-act="liveToggle">Démarrer</button><button class="btn block" data-act="close">Annuler</button>' :
           '<div class="liverow"><button class="btn" data-act="livePrev">Précédente</button><button class="btn primary" data-act="liveToggle">' + (state === 'paused' ? 'Reprendre' : 'Pause') + '</button><button class="btn" data-act="liveSkip">Suivante</button></div>' +
+          '<button class="btn block" data-act="livePocket">Mode poche (écran noir)</button>' +
           '<button class="btn block' + (armed ? ' red' : '') + '" data-act="liveFinish">' + (armed ? 'Appuie encore pour terminer' : 'Terminer la séance') + '</button>') + '</div></div>';
+      if (live.shade) { if (over) { live.shade.remove(); live.shade = null; } else box.appendChild(live.shade); }
     }
+    if (live.shade) live.shade.querySelector('b').textContent = clock(run.elapsed);
     const p = currentPace(run, now());
     box.querySelector('#lGps').textContent = GPS[gps];
     box.querySelector('#lLeft').textContent = clock(state === 'over' ? run.elapsed : s.sec ? Math.ceil(s.sec - run.spent) : run.spent);
@@ -231,5 +253,5 @@
     box.querySelector('#lUp').textContent = Math.round(run.up) + ' m';
   }
 
-  root.TrailLive = Object.assign(api, { open, stop, toggle, skip, mute, finish });
+  root.TrailLive = Object.assign(api, { open, stop, toggle, skip, mute, finish, pocket });
 })(this);

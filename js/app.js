@@ -1330,6 +1330,7 @@
     livePrev: () => L.skip(-1),
     liveVoice: () => L.mute(),
     liveFinish: () => L.finish(),
+    livePocket: () => L.pocket(),
     pause: P.toggle,
     skip: () => P.go(1),
     prevStep: () => P.go(-1),
