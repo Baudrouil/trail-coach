@@ -716,13 +716,14 @@ dialog.ask .btn { margin-top: 8px; }
 .player.live .segments i.now { background: var(--red); }
 .player.live h3, .player.live .note { text-align: left; }
 .liveclock { margin: auto 0 6px; }
-.liveclock b { display: block; font: 800 clamp(64px, 22vw, 108px)/1 var(--mono); }
+.liveclock b { display: block; font: 800 clamp(52px, 17vw, 84px)/1 var(--mono); }
 .liveclock small, .livepace small, .livestats small { display: block; color: var(--muted); font: 700 12px var(--mono); text-transform: uppercase; }
 .livepace { display: flex; margin: 14px 0; }
 .livepace > div { flex: 1; min-width: 0; }
 .livepace b { font: 800 34px var(--mono); }
-.livepace b.on { color: #2fe08a; }
-.livepace b.off { color: #ff7a2f; }
+.livepace b.ok { color: #2fe08a; }
+.livepace b.lent { color: #60a5fa; }
+.livepace b.vite { color: #ff5a2f; }
 .livestats { display: flex; justify-content: space-between; margin-bottom: auto; }
 .livestats > div { flex: 1; }
 .livestats b { font: 800 19px var(--mono); }
@@ -733,9 +734,23 @@ dialog.ask .btn { margin-top: 8px; }
 .pocket { position: fixed; inset: 0; z-index: 20; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #4a4f59; text-align: center; font-size: 13px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .pocket > * { pointer-events: none; }
 .pocket small { text-transform: uppercase; font: 700 13px var(--mono); }
-.pocket b { font: 800 clamp(72px, 26vw, 120px)/1 var(--mono); color: #c9ced6; }
-.pocket b.on { color: #2fe08a; }
-.pocket b.off { color: #ff7a2f; }
+.pocket > b { font: 800 clamp(72px, 26vw, 120px)/1 var(--mono); color: #c9ced6; }
+.pocket > b.ok { color: #2fe08a; }
+.pocket > b.lent { color: #60a5fa; }
+.pocket > b.vite { color: #ff5a2f; }
 .pocket i { font: 700 20px var(--mono); font-style: normal; color: #8b93a1; }
 .pocket em { font: 700 18px var(--mono); font-style: normal; margin-bottom: 30px; }
 .pocket.holding span { color: #fff; }
+
+/* Cadran d'allure, comme sur la montre */
+.dial3 { width: min(260px, 72vw); margin: 10px auto 0; flex: none; }
+.dial3[hidden] { display: none; }
+.dial3 svg { display: block; width: 100%; }
+.dial3 .needle { transform-origin: 100px 100px; transform: rotate(-90deg); transition: transform .6s ease-out; }
+.dial3.idle .needle { opacity: .25; }
+.scale3 { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); font: 700 11px var(--mono); text-transform: uppercase; }
+.scale3 b { font: 800 20px var(--mono); }
+.scale3 b.ok { color: #2fe08a; }
+.scale3 b.lent { color: #60a5fa; }
+.scale3 b.vite { color: #ff5a2f; }
+.pocket .dial3 { margin: 0 auto 6px; }
