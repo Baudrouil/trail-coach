@@ -1,7 +1,7 @@
 /* Interface et persistance. */
 (function () {
   'use strict';
-  const E = window.TrailEngine, X = window.TrailExport, A = window.TrailArt, C = window.TrailCoach, P = window.TrailPlayer, num = E.num, icon = A.icon;
+  const E = window.TrailEngine, X = window.TrailExport, A = window.TrailArt, C = window.TrailCoach, P = window.TrailPlayer, L = window.TrailLive, num = E.num, icon = A.icon;
   const Account = window.TrailAccount;
   const KEY = 'trail-coach-v1', PHOTOS = 'trail-coach-photos';
   const $ = s => document.querySelector(s);
@@ -103,13 +103,13 @@
     catch (err) { toast('Copie bloquée : sélectionne le texte à la main.'); }
   }
   function openDialog(html, kind) {
-    P.stop();
+    P.stop(); L.stop();
     dialog.className = kind || 'sheet';
     dialog.innerHTML = html;
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
   }
-  const closeDialog = () => { P.stop(); wizard = null; if (dialog.open) dialog.close(); };
+  const closeDialog = () => { P.stop(); L.stop(); wizard = null; if (dialog.open) dialog.close(); };
   const todayISO = () => E.toISO(new Date());
   const fmtDate = d => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
   const longDate = d => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -542,7 +542,7 @@
       '<div class="body"><span class="badge hex" style="--c:' + color + '">' + icon(look(s)[0]) + '</span>' +
       '<div class="dateline">' + when + (isKey(s) ? '<em>Séance clé</em>' : '') + (done ? '<em>Terminée</em>' : '') + '</div><h2>' + esc(title(s)) + '</h2>' +
       '<div class="stats">' + stats.filter(Boolean).map(([k, v]) => '<span><small>' + k + '</small><b>' + v + '</b></span>').join('') + '</div>' +
-      (run ? '<button class="watchline" data-act="fit" data-id="' + esc(id) + '">' + icon('watch') + 'Envoyer sur ma montre</button>' : '') +
+      (run ? '<button class="btn primary block golive" data-act="live" data-id="' + esc(id) + '">' + icon('play') + 'Courir avec mon téléphone</button><button class="watchline" data-act="fit" data-id="' + esc(id) + '">' + icon('watch') + 'Envoyer sur ma montre</button>' : '') +
       (s.sport === 'strength' ? '<button class="btn primary block" data-act="play" data-id="' + esc(id) + '">' + icon('play') + 'Lancer la séance</button>' : '') +
       '<h3 class="section">Instructions</h3><div class="card instr"><p class="lead">' + esc(b[1] || s.goal) + '</p>' + instructions(s) +
       (run ? '<button class="link" data-act="guide">Comment sentir les intensités</button>' : '') + '</div>' +
@@ -936,6 +936,29 @@
     P.start($('#player'), steps, done);
   }
 
+  /* ---------- Courir sans montre ---------- */
+  function startLive(s) {
+    const steps = L.flatten(s.steps).map(x => {
+      const effort = x.type === 'interval' || x.effort === 'threshold';
+      const climb = effort ? effortPace(x, s) : null;
+      const shown = effort ? climb : targetPace(x, s.sport);
+      const r = E.paceRange(state.profile, x.effort === 'max' ? 'vma' : x.effort, currentBump());
+      const alerts = state.profile.beep !== false && (x.alert || x.flat);
+      return Object.assign({}, x, { feel: E.FEEL[x.effort][0], range: alerts && r ? r : null,
+        goal: shown && r ? E.parsePace(String(effort ? climb.text : shown).split(' ')[0]) : 0 });
+    });
+    openDialog('<div class="player live" id="player"></div>', 'full flush');
+    L.open($('#player'), steps, result => {
+      if (!result) { openSession(s.id); return toast('Séance arrêtée avant une minute : rien d\'enregistré.'); }
+      const before = entryFor(s.id);
+      const entry = Object.assign({ id: before ? before.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        sessionId: s.id, date: todayISO(), name: s.name, sport: 'run', hrAvg: '', hrMax: '', hr1: '', hr2: '', rpe: C.plannedRpe(s), pain: 0, comment: '', target: C.plannedRpe(s) }, result);
+      const w = weekData(); w.locked = w.locked || {}; w.locked[s.id] = s;
+      state.journal = state.journal.filter(e => e.id !== entry.id).concat(entry);
+      save(); render(); logForm(s, entry);
+    });
+  }
+
   /* ---------- Montre ---------- */
   const CHECKLIST = [
     'Profil Trail Running : désactiver les alertes d\'allure (Paramètres de l\'activité > Alertes).',
@@ -1301,6 +1324,12 @@
     renfo: renfoHub,
     routine: el => { const r = P.ROUTINES.find(x => x.id === el.dataset.id); play(r.steps, () => showAnalysis(null, logRoutine(r))); },
     play: el => { const s = find(el.dataset.id); play(s.steps, () => { logForm(s, entryFor(s.id)); toast('Bravo ! Dis-moi comment c\'était.'); }); },
+    live: el => startLive(find(el.dataset.id)),
+    liveToggle: () => L.toggle(),
+    liveSkip: () => L.skip(1),
+    livePrev: () => L.skip(-1),
+    liveVoice: () => L.mute(),
+    liveFinish: () => L.finish(),
     pause: P.toggle,
     skip: () => P.go(1),
     prevStep: () => P.go(-1),
@@ -1445,7 +1474,7 @@
   });
   // Tant qu'on n'est pas connecté, l'écran de connexion ne se ferme pas (touche Échap comprise).
   dialog.addEventListener('cancel', ev => { if (locked()) ev.preventDefault(); });
-  dialog.addEventListener('close', () => { if (!dialog.open) { P.stop(); if (locked()) gate(); } });
+  dialog.addEventListener('close', () => { if (!dialog.open) { P.stop(); L.stop(); if (locked()) gate(); } });
 
   document.addEventListener('submit', ev => {
     ev.preventDefault();
