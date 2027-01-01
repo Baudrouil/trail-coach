@@ -729,3 +729,8 @@ dialog.ask .btn { margin-top: 8px; }
 .livehint { color: var(--muted); font-size: 13px; min-height: 18px; }
 .livectl { display: grid; gap: 8px; }
 .liverow { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 8px; }
+
+.pocket { position: fixed; inset: 0; z-index: 20; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #4a4f59; text-align: center; font-size: 13px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pocket b { font: 800 40px var(--mono); color: #5b616c; pointer-events: none; }
+.pocket span { pointer-events: none; }
+.pocket.holding span { color: #fff; }
