@@ -82,6 +82,12 @@
     const s = run.steps[run.i];
     return before >= 0 && Math.floor(run.spent / 60) > Math.floor(before / 60) && (!s.sec || s.sec - run.spent > 10);
   }
+  /* Cadran : le tiers du milieu est la fourchette visée, lent à gauche, vite à droite. */
+  function gauge(p, band) {
+    const [fast, slow] = band;
+    const pos = Math.min(1, Math.max(0, 1 / 3 + (slow - p) / (slow - fast) / 3));
+    return { pos, side: p < fast - 3 ? 'vite' : p > slow + 3 ? 'lent' : 'ok' };
+  }
   function summary(run) {
     const step = Math.max(1, Math.ceil(run.track.length / 300));
     return {
@@ -90,10 +96,29 @@
     };
   }
 
-  const api = { flatten, create, advance, next, locate, currentPace, alertFor, paceDue, summary, meters };
+  const api = { flatten, create, advance, next, locate, currentPace, alertFor, paceDue, gauge, summary, meters };
   if (typeof module !== 'undefined') { module.exports = api; return; }
 
   /* ---------- Écran ---------- */
+  const DIAL = '<div class="dial3"><svg viewBox="0 0 200 112" aria-hidden="true">' +
+    [['#3b82f6', 0], ['#2fe08a', 1], ['#ff5a2f', 2]].map(([c, i]) => '<path d="M14 100a86 86 0 01172 0" fill="none" stroke="' + c + '" stroke-width="16" pathLength="300" stroke-dasharray="0 ' + (i * 100 + 1) + ' 98 400"/>').join('') +
+    '<g class="needle"><path d="M97 100L100 26L103 100Z" fill="#fff"/><circle cx="100" cy="100" r="7" fill="#fff"/></g></svg>' +
+    '<div class="scale3"><span>Lent</span><b class="verdict"></b><span>Vite</span></div></div>';
+  const WORDS = { lent: 'Accélère', ok: 'Parfait', vite: 'Ralentis' };
+  /* La fourchette des bips si l'étape en a une, sinon 3 % autour de l'allure visée. */
+  const bandOf = s => s.range || (s.goal ? [s.goal * 0.97, s.goal * 1.03] : null);
+  function paint(host, s, p) {
+    const dial = host.querySelector('.dial3'), band = bandOf(s);
+    if (!dial) return;
+    dial.hidden = !band;
+    if (!band) return;
+    const g = p ? gauge(p, band) : null;
+    dial.querySelector('.needle').style.transform = 'rotate(' + ((g ? g.pos : 0) - 0.5) * 180 + 'deg)';
+    dial.classList.toggle('idle', !g);
+    const word = dial.querySelector('.verdict');
+    word.textContent = g ? WORDS[g.side] : '';
+    word.className = 'verdict ' + (g ? g.side : '');
+  }
   let live = null, audio = null;
   const now = () => Date.now() / 1000;
 
@@ -131,7 +156,7 @@
     if (!live || live.shade) return;
     const el = document.createElement('div');
     el.className = 'pocket';
-    el.innerHTML = '<small>Ton allure</small><b></b><i></i><em></em><span>Mode poche<br>Maintiens le doigt 2 secondes pour revenir</span>';
+    el.innerHTML = DIAL + '<small>Ton allure</small><b></b><i></i><em></em><span>Mode poche<br>Maintiens le doigt 4 secondes pour revenir</span>';
     let hold = null;
     const release = () => { clearTimeout(hold); el.classList.remove('holding'); };
     el.addEventListener('pointerdown', () => {
@@ -238,6 +263,7 @@
         '<div class="segments">' + run.steps.map((_, n) => '<i class="' + (over || n < run.i ? 'done' : n === run.i ? 'now' : '') + '"></i>').join('') + '</div>' +
         '<h3>' + (over ? 'Séance terminée' : s.name) + '</h3><p class="note">' + (over ? 'Beau travail.' : (s.lap ? 'Répétition ' + s.lap + '. ' : '') + (s.note || s.feel || '')) + '</p>' +
         '<div class="liveclock"><b id="lLeft"></b><small>' + (over ? 'temps total' : s.sec ? 'restant sur cette étape' : 'sur cette étape') + '</small></div>' +
+        (over ? '' : DIAL) +
         '<div class="livepace"><div><small>Ton allure</small><b id="lPace"></b></div><div><small>' + (over || !s.goal ? 'Effort' : 'Allure visée') + '</small><b>' + (over ? '—' : s.goal ? pace(s.goal) : s.feel) + '</b></div></div>' +
         '<div class="livestats"><div><small>Distance</small><b id="lDist"></b></div><div><small>Temps</small><b id="lTime"></b></div><div><small>Montée</small><b id="lUp"></b></div></div>' +
         '<p class="livehint">' + (state === 'ready' ? 'Ne verrouille pas le téléphone : le GPS et la voix s\'arrêteraient. Pour le ranger, utilise le mode poche.' : over ? '' : nxt ? 'Ensuite : ' + nxt.name : 'Dernière étape') + '</p>' +
@@ -251,16 +277,19 @@
     const p = currentPace(run, now());
     if (live.shade) {
       const q = sel => live.shade.querySelector(sel);
-      q('b').textContent = state === 'running' && p ? pace(p) : '–:––';
-      q('b').className = state === 'running' && p && s.range ? (p < s.range[0] - 3 || p > s.range[1] + 3 ? 'off' : 'on') : '';
-      q('i').textContent = (s.goal ? 'Visée ' + pace(s.goal) : s.feel || '') + (state === 'paused' ? ' · en pause' : '');
-      q('em').textContent = clock(run.elapsed) + ' · ' + (run.dist / 1000).toFixed(2).replace('.', ',') + ' km';
+      const now3 = state === 'running' ? p : null, around = bandOf(s);
+      q(':scope > b').textContent = now3 ? pace(now3) : '–:––';
+      q(':scope > b').className = now3 && around ? gauge(now3, around).side : '';
+      paint(live.shade, s, now3);
+      q(':scope > i').textContent = (s.goal ? 'Visée ' + pace(s.goal) : s.feel || '') + (state === 'paused' ? ' · en pause' : '');
+      q(':scope > em').textContent = clock(run.elapsed) + ' · ' + (run.dist / 1000).toFixed(2).replace('.', ',') + ' km';
     }
     box.querySelector('#lGps').textContent = GPS[gps];
     box.querySelector('#lLeft').textContent = clock(state === 'over' ? run.elapsed : s.sec ? Math.ceil(s.sec - run.spent) : run.spent);
-    const el = box.querySelector('#lPace');
-    el.textContent = state === 'running' && p ? pace(p) : '–:––';
-    el.className = state === 'running' && p && s.range ? (p < s.range[0] - 3 || p > s.range[1] + 3 ? 'off' : 'on') : '';
+    const shown = state === 'running' ? p : null, band = bandOf(s);
+    box.querySelector('#lPace').textContent = shown ? pace(shown) : '–:––';
+    box.querySelector('#lPace').className = shown && band ? gauge(shown, band).side : '';
+    paint(box.querySelector('.inner'), s, shown);
     box.querySelector('#lDist').textContent = (run.dist / 1000).toFixed(2).replace('.', ',') + ' km';
     box.querySelector('#lTime').textContent = clock(run.elapsed);
     box.querySelector('#lUp').textContent = Math.round(run.up) + ' m';
