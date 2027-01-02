@@ -131,6 +131,7 @@
   const coachCtx = () => ({ week: current, state, today: todayISO(), entryFor, alerts: E.alerts(state, new Date()) });
 
   const STYLE = {
+    test: ['bolt', 'var(--red)'],
     long: ['mountain', 'var(--blue)'], hillsShort: ['mountain', 'var(--red)'], hillsLong: ['mountain', 'var(--red)'], hike: ['mountain', 'var(--orange)'],
     vma: ['bolt', 'var(--red)'], threshold: ['bolt', 'var(--orange)'], fartlek: ['bolt', 'var(--orange)'], easy: ['run', 'var(--green)'],
     flat: ['run', 'var(--green)'], recovery: ['run', 'var(--green)'], cross: ['bike', 'var(--green)'], strength: ['dumbbell', 'var(--yellow)'], rest: ['rest', 'var(--muted)']
@@ -353,7 +354,7 @@
       .map(([v, l]) => '<span><i>' + String(v).padStart(2, '0').split('').join('</i><i>') + '</i><small>' + l + '</small></span>').join('');
   }
 
-  const weekTitle = (w, right) => '<div class="weektitle"><div><h2>' + esc(E.THEMES[w.theme]) + '</h2><span><i></i>' + fmtMin(w.totals.min) + ' – ' + Math.round(w.totals.km) + ' km · ' + Math.round(w.totals.dplus) + ' m D+</span></div>' + (right || '') + '</div>';
+  const weekTitle = (w, right) => '<div class="weektitle"><div><h2>' + esc(w.testWeek ? 'Test Week' : E.THEMES[w.theme]) + '</h2><span><i></i>' + fmtMin(w.totals.min) + (w.totals.km ? ' – ' + Math.round(w.totals.km) + ' km' : '') + ' · ' + Math.round(w.totals.dplus) + ' m D+</span></div>' + (right || '') + '</div>';
 
   function viewWeek() {
     const w = current, mods = state.weeks[w.key]?.mods || {};
@@ -367,25 +368,25 @@
       '<button class="btn red" data-act="paceOk">Mettre à jour</button><button class="btn" data-act="paceNo">Garder la mienne</button></div>';
     const since = state.profile.since || '', monday = E.toISO(w.monday);
     week += w.sessions.map(card).join('') || '<div class="card">' + (since > monday ? (weekOffset === 0 ? 'Ton programme démarre lundi. En attendant, balaie vers la gauche et ouvre l\'aperçu des prochaines semaines.' : 'Tu n\'étais pas encore inscrit à cette période.') : 'Aucune séance cette semaine. Repose-toi, la suite reprend normalement.') + '</div>';
+    const add = '<button class="addrun" data-act="free">' + icon('plus') + 'Ajouter une sortie libre</button>';
+    const after = '<p class="disclaimer">Allures, FC, D+ et forme sont des estimations indicatives, à valider par un test terrain et, au besoin, un avis médical.</p>';
     if (weekOffset === 0) {
       /* La semaine suivante attend à droite : son bord reste visible pour inviter à balayer. */
       const next = E.generateWeek(state, E.addDays(new Date(), 7));
-      week = '<div class="swipe" id="swipe"><section aria-label="Ma semaine">' + week + '</section><section aria-label="Semaine prochaine">' + weekTitle(next) +
+      week = '<div class="swipe" id="swipe"><section aria-label="Ma semaine">' + week + add + '</section><section aria-label="Semaine prochaine">' + weekTitle(next) +
         '<div class="nextweek"><h2>Ta prochaine semaine arrive bientôt</h2><p>Chaque lundi, je repars de ton journal pour préparer ta nouvelle semaine.</p><div class="countdown2" id="countdown">' + untilMonday() + '</div>' +
         '<button class="btn red block" data-act="planTab">Aperçu des prochaines semaines</button></div></section></div>';
     }
-    return html + week + '<button class="btn block" data-act="free">' + icon('plus') + 'Ajouter une sortie libre</button>' +
-      '<p class="disclaimer">Allures, FC, D+ et forme sont des estimations indicatives, à valider par un test terrain et, au besoin, un avis médical.</p>';
+    return html + week + (weekOffset === 0 ? '' : add) + after;
   }
 
-  /* Pastille active et hauteur suivent le panneau affiché. */
+  /* La pastille active suit le panneau affiché. La hauteur reste fixe : rien ne saute pendant le balayage. */
   let pane = 0;
   function syncSwipe() {
     const box = $('#swipe');
     if (!box) { pane = 0; return; }
     const [first, second] = box.children;
     pane = box.scrollLeft > (second.offsetLeft - first.offsetLeft) / 2 ? 1 : 0;
-    box.style.height = box.children[pane].offsetHeight + 'px';
     document.querySelectorAll('.wchip').forEach(c => c.classList.toggle('on', Number(c.dataset.offset) === pane));
   }
   function showPane(n, smooth) {
@@ -412,7 +413,7 @@
 
   /* Titre court, façon affiche : « 1H10 FOOTING », « 10X1'30 CÔTES ». */
   function title(s) {
-    if (s.sport !== 'run') return s.name;
+    if (s.sport !== 'run' || s.kind === 'test') return s.name;
     if (s.kind === 'long') return fmtMin(s.min) + (state.profile.terrain === 'plat' ? ' Long Run' : ' Hilly Long Run');
     if (s.kind === 'easy' || s.kind === 'flat') return fmtMin(s.min) + (s.name.startsWith('Progressive') ? ' Progressive Run' : ' Easy Run');
     if (s.kind === 'recovery') return fmtMin(s.min) + ' Recovery Run';
@@ -426,7 +427,7 @@
 
   /* Allure cible : uniquement là où elle a un sens (plat, ou endurance tranquille). */
   function targetPace(x, s) {
-    if (s.sport !== 'run' || (!x.flat && E.isHilly(s)) || !(x.flat || (x.type !== 'interval' && (x.effort === 'easy' || x.effort === 'recover')))) return '';
+    if (x.test || s.sport !== 'run' || (!x.flat && E.isHilly(s)) || !(x.flat || (x.type !== 'interval' && (x.effort === 'easy' || x.effort === 'recover')))) return '';
     const r = E.paceRange(state.profile, x.effort, currentBump());
     return r ? E.fmtPace((r[0] + r[1]) / 2) + ' /km' : '';
   }
@@ -446,7 +447,7 @@
 
   /* Allure d'un effort : sur le plat, ou convertie pour une côte régulière. */
   function effortPace(x, s) {
-    if (s.sport !== 'run' || x.effort === 'hike') return null;
+    if (x.test || s.sport !== 'run' || x.effort === 'hike') return null;
     const r = E.paceRange(state.profile, x.effort === 'max' ? 'vma' : x.effort, currentBump());
     if (!r) return null;
     const climb = !x.flat && CLIMBS.includes(x.name);
@@ -565,6 +566,7 @@
     openDialog(bar(entry ? 'Mon débrief' : 'Bien joué !') + '<form id="logForm" data-session="' + esc(entry ? entry.sessionId || '' : session ? session.id : '') + '" data-entry="' + esc(entry ? entry.id : '') + '">' +
       '<div class="rpe"><h3>Comment était cette séance ?</h3><div class="muted">Note ton effort ressenti</div><output id="rpeValue">' + e.rpe + '</output>' +
       '<input type="range" name="rpe" id="f-rpe" min="1" max="10" step="1" value="' + esc(e.rpe) + '" aria-label="Effort ressenti de 1 à 10"><div class="scale"><span>1</span><span>5</span><span>10</span></div><strong id="rpeLabel">' + C.rpeLabel(num(e.rpe)) + '</strong></div>' +
+      (session && session.kind === 'test' ? field('testM', 'Distance pendant les 6 minutes (mètres)', e.testM || '', 'type="number" inputmode="numeric" min="700" max="2500"') : '') +
       '<div class="grid">' + field('min', 'Durée (min)', e.min, n + ' required') + field('km', 'Distance (km)', e.km, n) + field('dplus', 'D+ (m)', e.dplus, n) + field('hrAvg', 'FC moyenne', e.hrAvg, n) + '</div>' +
       '<label for="f-comment">Ton ressenti</label><textarea id="f-comment" name="comment" maxlength="600" placeholder="Jambes, souffle, terrain…">' + esc(e.comment) + '</textarea>' +
       '<label for="f-pain">Douleur (0 à 10)</label><input id="f-pain" name="pain" type="number" inputmode="numeric" min="0" max="10" value="' + esc(e.pain) + '">' +
@@ -669,7 +671,7 @@
       '<p class="intro">' + icon('chat') + ' Voici un aperçu à ce jour de tes prochaines semaines' + (data.race ? ' jusqu\'à ton objectif' : '') + '. Je le remets à jour chaque lundi à partir de ton journal : ce que tu cours vraiment fait évoluer la suite.</p>' +
       (weeks.map(x => {
         const w = x.w;
-        return '<section><h2>' + esc(E.THEMES[w.theme]) + '</h2><div class="sum">' + fmtMin(w.totals.min) + ' – ' + Math.round(w.totals.km) + ' km</div>' +
+        return '<section><h2>' + esc(w.testWeek ? 'Test Week' : E.THEMES[w.theme]) + '</h2><div class="sum">' + fmtMin(w.totals.min) + (w.totals.km ? ' – ' + Math.round(w.totals.km) + ' km' : '') + '</div>' +
           w.sessions.filter(s => s.sport === 'run').map(s => previewCard(s, w, x.offset)).join('') + '</section>';
       }).join('') || '<p class="muted">Ta course est cette semaine : rien à prévoir au-delà.</p>') + '</div>', 'full flush');
   }
@@ -704,7 +706,7 @@
     return [
       ['Régularité', list.length / 4, 5, v => fr(v, 1) + '/sem'], ['Volume', sum('min') / 4, 300, v => Math.round(v) + ' min'],
       ['Endurance', Math.max(0, ...list.map(e => num(e.km))), 30, v => fr(v, 1) + ' km'], ['Facile', sum('min') ? easy / sum('min') * 100 : 0, 100, v => Math.round(v) + ' %'],
-      ['Grimpe', sum('dplus') / 4, 1500, v => Math.round(v) + ' m'], ['Vitesse', Math.max(0, (420 - E.refPace(state.profile))), 240, () => E.fmtPace(E.refPace(state.profile))]
+      ['Grimpe', sum('dplus') / 4, 1500, v => Math.round(v) + ' m'], ['Vitesse', state.profile.noPace ? 0 : Math.max(0, 420 - E.refPace(state.profile)), 240, () => state.profile.noPace ? '–' : E.fmtPace(E.refPace(state.profile))]
     ];
   }
   function radar() {
@@ -779,10 +781,11 @@
 
   /* Mes allures : une valeur par repère (le milieu de la fourchette), et la VO2max estimée en note. */
   const ZONES = [['Zone 2', 'easy'], ['Seuil', 'threshold'], ['VO2max', 'vma']];
-  const onePace = effort => { const r = E.paceRange(state.profile, effort, 0); return E.fmtPace((r[0] + r[1]) / 2); };
+  const onePace = effort => { const r = E.paceRange(state.profile, effort, 0); return r ? E.fmtPace((r[0] + r[1]) / 2) : '–'; };
   const pacesCard = () => '<button class="paces" data-act="goto" data-tab="plan">' +
     ZONES.map(([label, e]) => '<span><small>' + label + '</small><b>' + onePace(e) + ' /km</b></span>').join('') + '</button>';
   function vo2Note() {
+    if (state.profile.noPace) return 'Tes allures et ta VO2max apparaîtront après ton test.';
     const vma = num(state.profile.vma), t = E.refPace(state.profile) / 6, v = 10000 / t;
     const race = (-4.6 + 0.182258 * v + 0.000104 * v * v) / (0.8 + 0.1894393 * Math.exp(-0.012778 * t) + 0.2989558 * Math.exp(-0.1932605 * t));
     return (vma ? 'VO2max estimée : ' + Math.round(vma * 3.5) + ' ml/kg/min d\'après ta VMA, ' : 'VO2max estimée : ') + Math.round(race) + ' d\'après ton 10 km. Allures indicatives, sur le plat.';
@@ -823,7 +826,7 @@
         line('Sorties longues', days(s => isRunning(s) && s.kind === 'long'), 'reorder', '', dot('#3987e5')),
         line('Entraînements de qualité', days(s => isRunning(s) && s.hard), 'reorder', '', dot('#e2544a')),
         line('Footings', days(s => isRunning(s) && !s.hard && s.kind !== 'long'), 'reorder', '', dot('#9aa0aa'))]) +
-      h('Volume hebdo') + list([line('Cette semaine', Math.round(w.totals.km) + ' km', 'prefs', to('mode')), line('Sortie longue', long && long.km ? km1(long.km) + ' km' : '–', 'prefs', to('mode'))]) +
+      h('Volume hebdo') + list([line('Cette semaine', w.totals.km ? Math.round(w.totals.km) + ' km' : fmtMin(w.totals.min), 'prefs', to('mode')), line('Sortie longue', long && long.km ? km1(long.km) + ' km' : '–', 'prefs', to('mode'))]) +
       h('Zones d\'effort') + zoneCard('Allures', ZONES.map(([label, e]) => '<div><span>' + label + '</span><em>' + onePace(e) + ' /km</em></div>').join('')) +
       zoneCard('Fréquences cardiaques', hrRows) + '<p class="muted">' + vo2Note() + '</p>' +
       h('Nouveau plan') + '<button class="btn block newplan" data-act="newPlan">Commencer un nouveau plan</button>';
@@ -851,7 +854,7 @@
       section('Indicateurs de forme') +
       trend('Charge chronique', chronic, '', 0, chronic.some(v => v) ? 'Moyenne sur 4 semaines' : 'Pas assez de données') +
       trend('Efficacité cardiaque', eff, '', 2, eff.some(v => v) ? 'Footings faciles avec FC' : 'Pas assez de données') +
-      '<div class="card metric"><div><small>Allure 10 km de référence</small><b>' + E.fmtPace(ref) + '<em> /km</em></b><span class="muted">VMA ' + esc(state.profile.vma) + ' km/h</span></div></div>' +
+      '<div class="card metric"><div><small>Allure 10 km de référence</small><b>' + (state.profile.noPace ? '––' : E.fmtPace(ref) + '<em> /km</em>') + '</b><span class="muted">' + (state.profile.noPace ? 'À mesurer pendant la semaine de test' : 'VMA ' + esc(state.profile.vma) + ' km/h') + '</span></div></div>' +
       section('Résumé d\'entraînement') + dotGrid() +
       section('Régularité') + regularity() +
       section('Volume hebdomadaire') + barChart(data, 'km', 'var(--red)', 'km') +
@@ -1003,7 +1006,7 @@
     const p = state.profile, m = state.mode;
     const n = 'type="number" inputmode="numeric" min="0"';
     const zones = ['easy', 'steady', 'threshold'].map((z, i) => { const r = E.hrRange(p, z); return r ? ['Tranquille', 'Soutenu', 'Rapide'][i] + ' ' + r[0] + '-' + r[1] : ''; }).filter(Boolean).join(' · ');
-    const paces = ['easy', 'threshold', 'vma'].map((z, i) => { const r = E.paceRange(p, z, 0); return ['Tranquille', 'Rapide', 'Très rapide'][i] + ' ' + E.fmtPace(r[0]) + '-' + E.fmtPace(r[1]); }).join(' · ');
+    const paces = ['easy', 'threshold', 'vma'].map((z, i) => { const r = E.paceRange(p, z, 0); return r ? ['Tranquille', 'Rapide', 'Très rapide'][i] + ' ' + E.fmtPace(r[0]) + '-' + E.fmtPace(r[1]) : ''; }).filter(Boolean).join(' · ') || 'pas encore mesurés';
     return '<div class="subhead"><button class="round" data-act="goto" data-tab="settings" aria-label="Retour">' + icon('back') + '</button><h3>Réglages</h3></div><form id="settings">' +
       '<i id="s-mode"></i>' + head('Mode', '') + '<div class="card">' + select('type', 'Mode d\'entraînement', Object.entries(E.MODES), m.type) +
       '<div class="grid" id="race"' + (m.type === 'objectif' ? '' : ' hidden') + '>' + field('raceDate', 'Date de course', m.raceDate, 'type="date"') + field('raceKm', 'Distance (km)', m.raceKm, n) + field('raceDplus', 'D+ (m)', m.raceDplus, n) + '</div>' +
@@ -1012,7 +1015,7 @@
       select('sessions', 'Courses / semaine', [1, 2, 3, 4, 5, 6].map(v => [v, v]), p.sessions) + select('longDay', 'Jour de la longue', E.DAY_NAMES.map((d, i) => [i, d]), p.longDay) +
       select('strength', 'Renfo / semaine', [[0, '0'], [1, '1'], [2, '2']], p.strength) + select('terrain', 'Terrain', [['vallonne', 'Collines / sentiers'], ['mixte', 'Plat et collines'], ['court', 'Côtes courtes'], ['plat', 'Plat, escaliers, tapis']], p.terrain) +
       '</div><label>Jours disponibles</label><div class="days">' + E.DAY_NAMES.map((d, i) => '<label><input type="checkbox" name="day" value="' + i + '"' + (p.days.includes(i) ? ' checked' : '') + '>' + d + '</label>').join('') + '</div></div>' +
-      '<i id="s-physio"></i>' + head('Physiologie', '') + '<div class="card"><div class="grid">' + field('firstName', 'Prénom', p.firstName || '', 'maxlength="30"') + field('weight', 'Poids (kg)', p.weight || '', 'type="number" min="35" max="150"') + field('vma', 'Vitesse maxi, VMA (km/h)', p.vma, 'type="number" min="8" max="26" step="0.1"') + field('ref10k', 'Allure 10 km (min:s)', p.ref10k, 'placeholder="4:26"') +
+      '<i id="s-physio"></i>' + head('Physiologie', '') + '<div class="card"><div class="grid">' + field('firstName', 'Prénom', p.firstName || '', 'maxlength="30"') + field('weight', 'Poids (kg)', p.weight || '', 'type="number" min="35" max="150"') + field('vma', 'Vitesse maxi, VMA (km/h)', p.noPace ? '' : p.vma, 'type="number" min="8" max="26" step="0.1"') + field('ref10k', 'Allure 10 km (min:s)', p.noPace ? '' : p.ref10k, 'placeholder="4:26"') +
       field('hrMax', 'FC max réelle', p.hrMax, n) + field('hrRest', 'FC repos', p.hrRest, n) + field('lthr', 'FC sur effort long et dur', p.lthr, n) + '</div>' +
       '<h4>Mettre à jour avec un chrono récent</h4>' + raceFields({}) +
       '<p class="muted">Tu as observé 179 bpm sur ta référence : ta FC max est au moins à ce niveau. L\'app ne la devine pas.</p>' +
@@ -1036,6 +1039,7 @@
     ['sessions', 'longDay', 'strength', 'cycleLength'].forEach(k => { p[k] = Number(f.get(k)); });
     const perf = racesFrom(Object.fromEntries(f.entries()));
     if (perf) Object.assign(p, perf);
+    if (p.noPace && (perf || p.vma || p.ref10k)) p.noPace = false;
     p.days = days; p.beep = f.has('beep'); p.configured = true;
     state.mode = { type: f.get('type'), raceDate: f.get('raceDate'), raceKm: f.get('raceKm'), raceDplus: f.get('raceDplus') };
     save(); toast('Réglages enregistrés, plan recalculé.'); goto('week');
@@ -1062,13 +1066,17 @@
       ['summit', 'Tu veux quoi ?', 'Aucune date de course obligatoire.', choice('type', 'progression', 'Progresser', 'Côtes, vitesse et longues en rotation') + choice('type', 'entretien', 'Garder la forme', 'Un volume stable, toute l\'année') + choice('type', 'dplus', 'Encaisser du D+', 'Priorité à la montagne') + choice('type', 'vitesse', 'Aller plus vite', 'Blocs rapides et fractionné')],
       ['forest', 'Quand cours-tu ?', 'Coche tes jours : une séance par jour coché, 6 au maximum.', '<div class="choices">' + E.DAY_NAMES.map((n, k) => choice('days', k, n, '', 'checkbox')).join('') + '</div>'],
       ['climb', 'Ton terrain ?', 'Coche tout ce que tu as : je fais les deux.', choice('terrain', 'vallonne', 'Collines et sentiers', 'Des montées de plus de 5 minutes', 'checkbox') + choice('terrain', 'court', 'Côtes courtes', '', 'checkbox') + choice('terrain', 'plat', 'Terrains plats', 'Routes, chemins, piste', 'checkbox')],
-      ['ridge', 'Tes derniers chronos', 'Un seul suffit. Rien de récent ? Laisse vide.', raceFields(d) + '<div class="grid">' + field('hrMax', 'FC max (facultatif)', d.hrMax, 'type="number"') + field('hrRest', 'FC repos (facultatif)', d.hrRest, 'type="number"') + '</div>']
+      ['ridge', 'Tes derniers chronos', 'Un seul suffit. Rien de récent ? Laisse vide.', raceFields(d) + '<div class="grid">' + field('hrMax', 'FC max (facultatif)', d.hrMax, 'type="number"') + field('hrRest', 'FC repos (facultatif)', d.hrRest, 'type="number"') + '</div>'],
+      wizard.signup || p.noPace
+        ? ['climb', 'Ta semaine de test.', 'Sans chrono, c\'est elle qui règle tes allures. Tu en as un ? Touche « Retour ».', choice('test', 'oui', 'Semaine de test', '6 minutes à fond sur le plat, le reste facile')]
+        : ['climb', 'Une semaine de test ?', 'Tu n\'as saisi aucun chrono.', choice('test', 'oui', 'Oui, teste-moi', '6 minutes à fond sur le plat, le reste facile') + choice('test', 'non', 'Non', 'Je garde mes allures actuelles')]
     ];
+    const steps = i === 5 ? 6 : 5;
     const [img, title, sub, body] = pages[i];
-    openDialog('<form id="wizard" class="wizard"><img class="bg" alt="" src="photos/' + img + '.jpg"><div class="veil"></div><div class="inner"><div class="segments">' + pages.map((_, k) => '<i class="' + (k <= i ? 'done' : '') + '"></i>').join('') + '</div>' +
+    openDialog('<form id="wizard" class="wizard"><img class="bg" alt="" src="photos/' + img + '.jpg"><div class="veil"></div><div class="inner"><div class="segments">' + pages.slice(0, steps).map((_, k) => '<i class="' + (k <= i ? 'done' : '') + '"></i>').join('') + '</div>' +
       '<div class="spacer"></div>' + (i === 0 ? '<div class="brand">' + A.LOGO + 'Trail Coach</div>' : '') + '<h2>' + title + '</h2><p>' + sub + '</p>' + body +
       '<button class="btn primary block" type="submit">' + (i === 0 ? 'Commencer' : i === pages.length - 1 ? 'Créer mon plan' : 'Continuer') + '</button>' +
-      '<button class="btn ghost block" type="button" data-act="' + (i ? 'wizardBack' : 'skipWizard') + '">' + (i ? 'Retour' : 'Passer') + '</button></div></form>', 'full flush');
+      (wizard.signup && i <= 1 ? '' : '<button class="btn ghost block" type="button" data-act="' + (i ? 'wizardBack' : 'skipWizard') + '">' + (i ? 'Retour' : 'Passer') + '</button>') + '</div></form>', 'full flush');
   }
   /* ---------- Identification : le profil au premier lancement, puis « Bon retour » ---------- */
   const firstName = () => String(state.profile.firstName || '').trim();
@@ -1218,6 +1226,8 @@
   function startWizard() {
     const p = state.profile;
     wizard = { i: 0, data: { type: state.mode.type === 'objectif' ? 'progression' : state.mode.type, days: p.days.slice(), terrain: p.terrain === 'mixte' ? ['vallonne', 'plat'] : [p.terrain], hrMax: p.hrMax, hrRest: p.hrRest } };
+    // Premier réglage : obligatoire jusqu'au bout.
+    if (!p.configured) { wizard.i = 1; wizard.signup = true; }
     wizardStep();
   }
   function wizardNext(form) {
@@ -1226,6 +1236,8 @@
     else if (wizard.i === 3) { if (!f.getAll('terrain').length) return toast('Coche au moins un terrain.'); d.terrain = f.getAll('terrain'); }
     else for (const [k, v] of f.entries()) d[k] = v;
     if (wizard.i < 4) { wizard.i++; return wizardStep(); }
+    // Aucun chrono : on propose la semaine de test avant de créer le plan.
+    if (wizard.i === 4 && racesFrom(d) === null) { d.test = wizard.signup || state.profile.noPace ? 'oui' : d.test || 'oui'; wizard.i = 5; return wizardStep(); }
     const perf = racesFrom(d);
     if (perf === false) return toast(BAD_TIME);
     const p = state.profile;
@@ -1233,10 +1245,14 @@
     const has = v => d.terrain.includes(v);
     p.terrain = has('vallonne') ? (has('plat') ? 'mixte' : 'vallonne') : has('court') ? 'court' : 'plat';
     if (perf) Object.assign(p, perf);
+    if (perf) p.noPace = false; else if (wizard.signup) p.noPace = true; // aucune allure inventée
+    p.testWeek = !perf && d.test === 'oui' ? E.toISO(E.mondayOf(new Date())) : '';
     p.days = d.days; p.sessions = Math.min(6, d.days.length); p.longDay = d.days.includes(6) ? 6 : d.days.includes(5) ? 5 : d.days[d.days.length - 1];
     p.configured = true;
     if (state.mode.type !== 'objectif') state.mode.type = d.type;
     if (wizard.fresh) state.cycleStart = E.toISO(E.mondayOf(new Date()));
+    // Semaine déjà finie : le test passe à la suivante.
+    if (p.testWeek && !E.generateWeek(state, new Date()).testWeek) p.testWeek = E.toISO(E.addDays(E.mondayOf(new Date()), 7));
     const fromSignup = wizard.signup;
     save(); closeDialog(); goto('week');
     if (fromSignup) ready(); else toast('Ton plan est prêt.');
@@ -1491,8 +1507,10 @@
     if (el && actions[el.dataset.act]) actions[el.dataset.act](el);
   });
   // Tant qu'on n'est pas connecté, l'écran de connexion ne se ferme pas (touche Échap comprise).
-  dialog.addEventListener('cancel', ev => { if (locked()) ev.preventDefault(); });
-  dialog.addEventListener('close', () => { if (!dialog.open) { P.stop(); L.stop(); if (locked()) gate(); } });
+  /* Connecté mais jamais réglé : ni chrono ni semaine de test, on n'entre pas. */
+  const mustSetup = () => !locked() && !state.profile.configured;
+  dialog.addEventListener('cancel', ev => { if (locked() || mustSetup()) ev.preventDefault(); });
+  dialog.addEventListener('close', () => { if (!dialog.open) { P.stop(); L.stop(); if (locked()) gate(); else if (mustSetup()) startWizard(); } });
 
   document.addEventListener('submit', ev => {
     ev.preventDefault();
@@ -1520,6 +1538,9 @@
       if (session) entry.target = C.plannedRpe(session);
       else if (before && before.target) entry.target = before.target;
       state.journal = state.journal.filter(e => e.id !== entry.id).concat(entry);
+      const perf = session && session.kind === 'test' && E.fromTest(entry.testM);
+      const measured = perf || (state.profile.noPace && E.fromRun(entry));
+      if (measured) { Object.assign(state.profile, measured, { noPace: false }); state.paceSet = entry.date; toast('Allures réglées : VMA ' + String(measured.vma).replace('.', ',') + ' km/h.'); }
       save(); render(); showAnalysis(session, entry);
     }
   });
@@ -1575,11 +1596,14 @@
     Account.fromLink(hash).then(type => type === 'recovery' ? choosePassword() : enter(), err => { toast(err.message); gate(); });
   }
   else if (locked()) gate();
+  else if (mustSetup()) startWizard();
   else if (!wasSeen()) welcome();
   const blank = () => { const s = E.defaultState(new Date()); return s; };
   const adopt = next => {
     state = normalize(next);
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (err) { storageOk = false; }
+    // La synchro ramène un profil déjà réglé : le questionnaire n'a plus lieu d'être.
+    if ($('#wizard') && state.profile.configured) closeDialog();
     render();
   };
   Account.start({

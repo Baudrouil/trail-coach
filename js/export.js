@@ -63,6 +63,7 @@
   }
 
   function targetFor(s, profile, bump) {
+    if (s.test) return { type: 2, low: 0, high: 0 }; // test à fond : aucune consigne
     const hr = E.hrRange(profile, s.effort);
     // La montre bipe hors de la fourchette d'allure : sur l'Easy Run et les efforts sur le plat, jamais en côte.
     if (profile.beep !== false && (s.alert || s.flat)) {
@@ -174,7 +175,7 @@
 
   function targetText(s, profile, bump, hilly) {
     const parts = [E.FEEL[s.effort][0]];
-    const hr = E.hrRange(profile, s.effort);
+    const hr = s.test ? null : E.hrRange(profile, s.effort);
     if (hr && s.sec >= 180) parts.push('FC ' + hr[0] + '-' + hr[1]);
     const showPace = s.flat || (!hilly && s.type === 'run' && s.effort === 'easy' && s.sec >= 180);
     const p = showPace ? E.paceRange(profile, s.effort, bump) : null;

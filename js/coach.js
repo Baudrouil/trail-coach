@@ -17,6 +17,7 @@
   };
 
   const BRIEFS = {
+    test: ['Six minutes à fond pour connaître ton niveau.', 'Pars régulier : trop vite au début, et le résultat est faussé.', 'Relève la distance des 6 minutes seules, sans l\'échauffement.'],
     long: ['La sortie qui fait le traileur. Du temps sur les jambes, pas de la vitesse.', 'Pars plus lentement que tu n\'en as envie : la réussite se juge sur la dernière demi-heure.', 'Eau toutes les 15 minutes, sucre dès la première heure.'],
     hillsShort: ['Des montées courtes pour la puissance. C\'est ton moteur de relance.', 'Chaque répétition à la même intensité, la dernière aussi propre que la première.', 'Redescends vraiment tranquille : la qualité vient de la récupération.'],
     hillsLong: ['On apprend à tenir un effort dans la pente.', 'Vise un effort que tu pourrais prolonger de deux minutes à la fin de chaque montée.', 'En descente, regard loin et petits appuis.'],
@@ -77,7 +78,7 @@
   function reply(text, ctx) {
     const t = clean(text), { week, state, today, alerts } = ctx, p = state.profile;
     const has = re => re.test(t);
-    const pace = z => { const r = E.paceRange(p, z, 0); return E.fmtPace(r[0]) + ' à ' + E.fmtPace(r[1]); };
+    const pace = z => { const r = E.paceRange(p, z, 0); return r ? E.fmtPace(r[0]) + ' à ' + E.fmtPace(r[1]) : ''; };
     const say = (who, message, action) => ({ who, text: message, action: action || null });
     if (has(/(douleur|mal |mal$|blesse|tendin|entorse|gonfl)/)) return say('lina', 'Ne cours pas par-dessus une douleur. Dis-moi où et à quel point, je réécris la semaine. Douleur vive, gonflement ou boiterie : médecin ou kiné, sans attendre.', { label: 'Déclarer ma douleur', act: 'pain' });
     if (has(/recuper/)) return say('lina', 'Après une séance dure : 10 minutes très tranquilles, un repas avec protéines et glucides, une nuit complète. Le lendemain, repos ou footing facile.');
@@ -90,7 +91,7 @@
     if (has(/(mang|nutri|gel|hydrat|boire|petit dej|avant la)/)) return say('sam', 'Repères généraux : repas digeste 2 à 3 h avant. Au-delà d\'une heure d\'effort, 30 à 60 g de glucides par heure et de l\'eau par petites gorgées régulières. Teste tout à l\'entraînement, jamais le jour J.');
     if (has(/(chaussure|basket|equipement|sac|baton)/)) return say('sam', 'Semelle à crampons adaptée à ton terrain, change de paire quand l\'accroche ou l\'amorti s\'en vont. Sac et flasques dès que tu dépasses une heure sans point d\'eau.');
     if (has(/(montre|garmin|fenix|fit)/)) return say('sam', 'Ouvre une séance et touche « Envoyer à ma montre », puis copie le fichier dans GARMIN/NewFiles/ par USB.', { label: 'Guide Fenix 6X Pro', act: 'watchGuide' });
-    if (has(/(allure|vma|vitesse|rythme|lent|vite|chrono)/)) return say('sam', 'Sur plat : tranquille ' + pace('easy') + '/km, rapide ' + pace('threshold') + '/km, très rapide ' + pace('vma') + '/km. En trail on oublie l\'allure : on se fie à la respiration.');
+    if (has(/(allure|vma|vitesse|rythme|lent|vite|chrono)/)) return say('sam', p.noPace ? 'Je ne connais pas encore tes allures : fais le test ou note un footing avec sa distance.' : 'Sur plat : tranquille ' + pace('easy') + '/km, rapide ' + pace('threshold') + '/km, très rapide ' + pace('vma') + '/km. En trail on oublie l\'allure : on se fie à la respiration.');
     if (has(/(fc|cardiaque|coeur|zone|bpm)/)) { const r = E.hrRange(p, 'easy'), s = E.hrRange(p, 'threshold'); return say('sam', r ? 'Tranquille ' + r[0] + '-' + r[1] + ' bpm, rapide ' + s[0] + '-' + s[1] + ' bpm. ' + E.hrMethod(p) + '.' : 'Je n\'ai pas ta FC max, et je ne veux pas les inventer. Ajoute-les et je calcule tes zones.', r ? null : { label: 'Ajouter ma FC', act: 'settings' }); }
     if (has(/(charge|forme|progres|statist|volume|combien)/)) { const w = E.weekStats(state.journal, E.mondayOf(E.fromISO(today))); return say('sam', 'Cette semaine : ' + w.count + ' séance(s), ' + Math.round(w.runMin) + ' min de course, ' + w.km.toFixed(1) + ' km, ' + Math.round(w.dplus) + ' m de D+.' + (alerts.length ? ' Attention : ' + alerts[0] : ' Aucun signal d\'alerte.'), { label: 'Voir mes progrès', act: 'progress' }); }
     if (has(/(pourquoi|semaine|plan|objectif)/)) return say('max', 'Cette semaine, dominante « ' + E.THEMES[week.theme] + ' »' + (week.cycle.deload ? ', en allègement : c\'est là que le corps encaisse.' : ', semaine ' + (week.cycle.index + 1) + ' sur ' + week.cycle.len + ' du cycle : on monte progressivement, puis on relâche.'), { label: 'Voir le plan', act: 'planTab' });

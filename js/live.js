@@ -21,7 +21,7 @@
 
   /* ---------- Mesures (sans écran, testables) ---------- */
   function create(steps) {
-    return { steps, i: 0, spent: 0, elapsed: 0, dist: 0, up: 0, ref: null, anchor: null, window: [], track: [], lastAlert: 0, done: false };
+    return { steps, i: 0, spent: 0, elapsed: 0, dist: 0, from: 0, testM: 0, up: 0, ref: null, anchor: null, window: [], track: [], lastAlert: 0, done: false };
   }
   /* Avance le chrono ; renvoie le nombre d'étapes franchies. Un écran resté éteint est rattrapé. */
   function advance(run, dt) {
@@ -36,6 +36,8 @@
   }
   function next(run, delta = 1) {
     const i = Math.max(0, run.i + delta);
+    if (delta > 0 && run.steps[run.i].test) run.testM = Math.round(run.dist - run.from);
+    run.from = run.dist;
     if (i >= run.steps.length) run.done = true; else run.i = i;
     run.spent = 0; run.lastAlert = 0;
   }
@@ -91,6 +93,7 @@
   function summary(run) {
     const step = Math.max(1, Math.ceil(run.track.length / 300));
     return {
+      ...(run.testM > 0 && { testM: run.testM }),
       min: Math.max(1, Math.round(run.elapsed / 60)), km: Math.round(run.dist / 10) / 100, dplus: Math.round(run.up),
       track: run.track.filter((p, i) => i % step === 0 || i === run.track.length - 1).map(p => [Number(p[0].toFixed(5)), Number(p[1].toFixed(5))])
     };

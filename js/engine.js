@@ -113,8 +113,26 @@
     return { vma: Math.round(best.vma * 10) / 10, ref10k: fmtPace(ten / 10) };
   }
 
+  /* Test de 6 minutes à fond : la VMA vaut à peu près la distance (en m) divisée par 100. */
+  function fromTest(meters) {
+    const m = num(meters);
+    if (!(m >= 700 && m <= 2500)) return null;
+    const vma = Math.round(m / 10) / 10;
+    return { vma, ref10k: fmtPace(3600 / (vma * shareAt(10))) };
+  }
+
+  /* Sans test chronométré : on part des footings notés (allure facile ≈ allure 10 km × 1,13). */
+  function fromRun(e) {
+    const km = num(e.km), min = num(e.min), dplus = num(e.dplus);
+    if (e.sport !== 'run' || km < 2 || min < 15 || dplus / km > 15) return null;
+    const ref = min * 60 / (km + dplus / 100) / 1.13;
+    if (!(ref >= 180 && ref <= 540)) return null;
+    return { vma: Math.round(3600 / (ref * shareAt(10)) * 10) / 10, ref10k: fmtPace(ref) };
+  }
+
   /* Repères d'allure sur PLAT uniquement, en secondes/km : [rapide, lent]. */
   function paceRange(profile, effort, bump) {
+    if (profile.noPace) return null; // niveau pas encore mesuré : on n'invente rien
     const ref = refPace(profile);
     const vmaPace = 3600 / (num(profile.vma) || 14);
     const nudge = 1 - 0.015 * (bump || 0);
@@ -184,6 +202,12 @@
 
   /* Chaque constructeur reçoit (durée cible en min, contexte). level ∈ [-2 ; 4]. */
   const BUILDERS = {
+    test() {
+      return {
+        name: 'Test 6 minutes', goal: 'Mesurer ton niveau pour régler toutes tes allures.', hard: true,
+        steps: [warm(15), step('interval', 'Test 6 minutes à fond', 360, 'max', 'Sur terrain plat. Pars régulier, puis donne tout. Note la distance parcourue.', { test: true }), cool(10)]
+      };
+    },
     hillsShort(total, c) {
       const reps = clamp(8 + c.level, 5, 14);
       const work = c.level >= 2 ? 45 : 30;
@@ -376,7 +400,7 @@
       plat: { long: 1, hillsLong: 3, hike: 5, hillsShort: 2, fartlek: 0.5, easy: 0.5, threshold: 0 } };
     const rate = (dRate[ctx.terrain] || dRate.vallonne)[s.kind] || 0;
     s.dplus = Math.round(s.min * rate * (ctx.dFactor || 1) / 10) * 10;
-    if (s.sport === 'run') {
+    if (s.sport === 'run' && !ctx.profile.noPace) {
       const p = refPace(ctx.profile) * (s.kind === 'long' ? 1.16 : SPEED.easy);
       s.km = Math.max(1, Math.round((s.min * 60 / p - s.dplus / 130) * 2) / 2);
     } else s.km = 0;
@@ -452,7 +476,7 @@
   function suggestPace(state, today) {
     const now = today || new Date();
     const ref = parsePace(state.profile.ref10k);
-    if (!ref) return null;
+    if (!ref || state.profile.noPace) return null;
     const from = toISO(addDays(now, -42)), after = state.paceSet || '';
     const recent = state.journal.filter(e => isRun(e) && e.date >= from && e.date <= toISO(now) && e.date > after)
       .sort((a, b) => a.date.localeCompare(b.date));
@@ -646,6 +670,18 @@
       .sort((a, b) => ORDER.indexOf(items[a].slot) - ORDER.indexOf(items[b].slot))
       .forEach(idx => { dayOf[idx] = free0.length ? free0.shift() : days.longDay; });
 
+    // Semaine de test : le premier jour disponible mesure le niveau, le reste reste facile.
+    let testWeek = false;
+    // Tant que rien n'a été mesuré, la semaine de test se reporte sur la semaine en cours.
+    const pending = p.noPace && p.testWeek && p.testWeek < key && key === toISO(mondayOf(today || new Date()));
+    if ((p.testWeek === key || pending) && !mods.pain && !mods.fatigue) {
+      const open = items.map((_, i) => i).filter(i => toISO(addDays(monday, dayOf[i])) >= (p.since || '')).sort((a, b) => dayOf[a] - dayOf[b]);
+      if (open.length) {
+        testWeek = true;
+        items.forEach((it, i) => { if (i === open[0]) it.kind = 'test'; else { it.kind = 'easy'; it.dur = Math.min(it.dur, 45); } });
+        notes.push('Semaine de test : un seul effort à fond, le reste tranquille. Note la distance du test et tes allures se règlent.');
+      }
+    }
     const ctx = { level, cycle: cyc.number, terrain: p.terrain, light, dFactor, profile: p };
     const out = items.map((i, idx) => finalize(BUILDERS[i.kind](i.dur, ctx),
       { id: key + '-' + i.slot, kind: i.kind, day: dayOf[idx] }, ctx));
@@ -672,7 +708,7 @@
     const runs = shown.filter(s => s.sport === 'run');
     const sum = f => runs.reduce((a, s) => a + s[f], 0);
     return {
-      key, monday, theme, autoTheme: auto, cycle: cyc, race, notes, sessions: shown,
+      key, monday, testWeek, theme, autoTheme: auto, cycle: cyc, race, notes, sessions: shown,
       totals: { min: sum('min'), km: sum('km'), dplus: sum('dplus'), hardMin: sum('hardMin'), modMin: sum('modMin') }
     };
   }
@@ -705,7 +741,7 @@
 
   const api = {
     DAY_NAMES, THEMES, MODES, PAIN_AREAS, FEEL, defaultState, toISO, fromISO, addDays, mondayOf, weeksBetween,
-    isHilly, parsePace, fmtPace, parseTime, fromRaces, refPace, paceRange, hrRange, hrMethod, generateWeek, weekStats, cycleInfo, raceInfo, review, suggestPace,
+    isHilly, parsePace, fmtPace, parseTime, fromRaces, fromTest, fromRun, refPace, paceRange, hrRange, hrMethod, generateWeek, weekStats, cycleInfo, raceInfo, review, suggestPace,
     drift, alerts, stepSeconds, num
   };
   root.TrailEngine = api;
