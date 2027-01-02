@@ -9,6 +9,9 @@
   ];
   const photoOf = name => 'photos/' + (EXO.find(([re]) => re.test(name)) || [0, 'squat'])[1] + '.jpg';
 
+  const figure = (name, small, opts) => window.TrailFigure.figure(name, small, opts);
+  const oneSide = name => window.TrailFigure.oneSide(name);
+
   const move = (name, sec, note) => ({ type: 'interval', name, sec, effort: 'drill', note });
   const rest = sec => ({ type: 'rest', name: 'Récup', sec, effort: 'recover', note: 'Souffle, bois une gorgée.' });
   const ROUTINES = [
@@ -52,6 +55,39 @@
     if (timer.lock) timer.lock.release().catch(() => {});
     timer = null;
   }
+  /* Écran d'avant-départ : on voit le programme, on s'installe, puis on touche « Commencer ». */
+  let pending = null;
+  function ready(box, steps, done, title) {
+    stop();
+    pending = { box, steps, done };
+    const row = s => '<li>' + figure(s.name, true) + '<span>' + s.name + (s.type !== 'rest' && oneSide(s.name) ? '<small>moitié droite, moitié gauche</small>' : '') + '</span><b>' + (s.sec >= 60 && s.sec % 60 === 0 ? s.sec / 60 + ' min' : s.sec + ' s') + '</b></li>';
+    const plan = steps.map(s => s.repeat
+      ? '<li class="turns">' + s.repeat + ' tours de</li>' + s.steps.filter(x => x.type !== 'rest').map(row).join('') +
+        s.steps.filter(x => x.type === 'rest').map(row).join('')
+      : row(s)).join('');
+    box.innerHTML = '<div class="inner studio">' +
+      '<div class="bar"><span>' + Math.round(seconds(steps) / 60) + ' min</span><div class="ctl"><button class="round" data-act="close" aria-label="Fermer">' + icon('close') + '</button></div></div>' +
+      '<h3>' + title + '</h3><p class="note">Installe-toi : un peu de place, un tapis et de l\'eau.</p>' +
+      '<ul class="plan">' + plan + '</ul>' +
+      '<button class="btn primary block" data-act="beginPlayer">' + icon('play') + 'Commencer</button></div>';
+  }
+  function begin() {
+    if (!pending) return;
+    const { box, steps, done } = pending;
+    pending = null;
+    /* Avant chaque nouveau mouvement : une explication sans chrono, qui attend le bouton. */
+    const seen = new Set(), list = [];
+    expand(steps, []).forEach(s => {
+      if (s.type !== 'rest' && !seen.has(s.name)) {
+        seen.add(s.name);
+        list.push({ type: 'rest', demo: true, name: s.name, sec: 0, effort: 'recover', note: s.note });
+      }
+      list.push(s);
+    });
+    delete box.dataset.key;
+    start(box, list, done);
+  }
+
   function start(box, steps, done) {
     stop();
     const list = expand(steps, []);
@@ -64,10 +100,16 @@
   function tick() {
     const now = Date.now(), dt = (now - timer.last) / 1000;
     timer.last = now;
-    if (timer.paused) return;
+    if (timer.paused || timer.steps[timer.i].demo) return; // pendant l'explication, rien ne tourne
     const before = Math.ceil(timer.left);
     timer.left -= dt;
     if (timer.left <= 0) return go(1);
+    const s = timer.steps[timer.i];
+    if (s.type !== 'rest' && oneSide(s.name) && !timer.other && timer.left <= s.sec / 2) { // autre jambe
+      timer.other = true;
+      beep(1000); setTimeout(() => beep(1000), 250);
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    }
     if (before !== Math.ceil(timer.left) && timer.left <= 3) beep(520);
     draw();
   }
@@ -75,7 +117,7 @@
     if (!timer) return;
     const i = Math.max(0, timer.i + delta);
     if (i >= timer.steps.length) { const { done } = timer; stop(); beep(1200); return done(); }
-    timer.i = i; timer.left = timer.steps[i].sec; timer.last = Date.now();
+    timer.i = i; timer.other = false; timer.left = timer.steps[i].sec; timer.last = Date.now();
     beep(880);
     if (navigator.vibrate) navigator.vibrate(180);
     draw();
@@ -86,18 +128,28 @@
     const { box, steps, i } = timer;
     const s = steps[i], next = steps[i + 1];
     const spent = steps.slice(0, i).reduce((a, x) => a + x.sec, 0) + s.sec - timer.left;
-    const key = i + '-' + timer.paused;
+    const key = i + '-' + timer.paused + '-' + timer.other;
+    box.classList.toggle('paused', timer.paused);
+    box.classList.toggle('explain', !!s.demo);
     if (box.dataset.key !== key) { // les boutons ne sont recréés qu'au changement d'étape
       box.dataset.key = key;
-      box.innerHTML = '<img class="bg" alt="" src="' + photoOf(s.name) + '"><div class="veil"></div><div class="inner">' +
-        '<div class="bar"><span id="pTime"></span><div class="ctl"><button class="round" data-act="prevStep" aria-label="Étape précédente">' + icon('prev') + '</button>' +
-        '<button class="round" data-act="pause" aria-label="' + (timer.paused ? 'Reprendre' : 'Pause') + '">' + icon(timer.paused ? 'play' : 'pause') + '</button>' +
-        '<button class="round" data-act="skip" aria-label="Passer">' + icon('skip') + '</button><button class="round" data-act="close" aria-label="Quitter">' + icon('close') + '</button></div></div>' +
-        '<div class="segments">' + steps.map((_, n) => '<i class="' + (n < i ? 'done' : n === i ? 'now' : '') + '"></i>').join('') + '</div>' +
-        '<h3>' + s.name + '</h3><p class="note">' + (s.note || '') + '</p>' +
-        '<div class="arc"><svg viewBox="0 0 120 66" aria-hidden="true"><path d="M8 62a52 52 0 01104 0" fill="none" stroke="#00000088" stroke-width="9"/><path id="pArc" d="M8 62a52 52 0 01104 0" fill="none" stroke="#ff3148" stroke-width="9" pathLength="100"/></svg><b id="pLeft"></b></div>' +
-        '<div class="next"><div><span>SUIVANT</span><b>' + (next ? next.name : 'Terminé') + '</b></div>' + (next ? '<img alt="" src="' + photoOf(next.name) + '">' : '') + '</div></div>';
+      const both = s.type !== 'rest' || s.demo ? oneSide(s.name) : false;
+      const side = both ? '<p class="side">Jambe ' + (timer.other ? 'gauche' : 'droite') + (s.demo ? ', puis gauche à mi-temps' : '') + '</p>' : '';
+      const top = '<div class="bar"><span' + (s.demo ? '>Démonstration' : ' id="pTime">') + '</span><div class="ctl"><button class="round" data-act="prevStep" aria-label="Étape précédente">' + icon('prev') + '</button>' +
+        (s.demo ? '' : '<button class="round" data-act="pause" aria-label="' + (timer.paused ? 'Reprendre' : 'Pause') + '">' + icon(timer.paused ? 'play' : 'pause') + '</button>' +
+          '<button class="round" data-act="skip" aria-label="Passer">' + icon('skip') + '</button>') +
+        '<button class="round" data-act="close" aria-label="Quitter">' + icon('close') + '</button></div></div>' +
+        '<div class="segments">' + steps.map((x, n) => x.demo ? '' : '<i class="' + (n < i ? 'done' : n === i ? 'now' : '') + '"></i>').join('') + '</div>';
+      box.innerHTML = '<div class="inner studio">' + top + (s.demo
+        ? '<h3>' + s.name + '</h3><p class="note">' + (s.note || '') + '</p>' +
+          side + figure(s.name, false, { speed: 0.5 }) +
+          '<button class="btn primary block" data-act="skip">Commencer l\'exercice</button>'
+        : '<h3>' + s.name + '</h3><p class="note">' + (timer.other ? 'Change de jambe : la gauche maintenant.' : s.note || '') + '</p>' + side +
+          figure(s.name, false, { mirror: timer.other, speed: 1 }) +
+          '<div class="arc' + (s.type === 'rest' ? ' calm' : '') + '"><svg viewBox="0 0 120 66" aria-hidden="true"><path d="M8 62a52 52 0 01104 0" fill="none" stroke="#00000088" stroke-width="9"/><path id="pArc" d="M8 62a52 52 0 01104 0" fill="none" stroke="#ff3148" stroke-width="9" pathLength="100"/></svg><b id="pLeft"></b></div>' +
+          '<div class="next"><div><span>SUIVANT</span><b>' + (next ? next.name : 'Terminé') + '</b></div>' + (next ? figure(next.name, true) : '') + '</div>') + '</div>';
     }
+    if (s.demo) return;
     box.querySelector('#pTime').textContent = clock(spent) + ' / ' + clock(timer.total);
     box.querySelector('#pLeft').textContent = clock(Math.ceil(timer.left));
     box.querySelector('#pArc').setAttribute('stroke-dasharray', (timer.left / s.sec * 100) + ' 100');
@@ -130,5 +182,5 @@
     return new Promise((ok, ko) => c.toBlob(b => b ? ok(b) : ko(new Error('image impossible')), 'image/jpeg', 0.9));
   }
 
-  window.TrailPlayer = { ROUTINES, start, stop, go, toggle, photoOf, seconds, shareCard };
+  window.TrailPlayer = { ROUTINES, figure, ready, begin, start, stop, go, toggle, photoOf, seconds, shareCard };
 })();

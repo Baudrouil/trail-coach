@@ -935,9 +935,9 @@
       (planned.length ? head('Au programme', '') + planned.map((s, i) => tile('open', s.id, i ? 'step' : 'squat', esc(s.name), E.DAY_NAMES[s.day] + (entryFor(s.id) ? ' · faite' : ''), s.min * 60)).join('') : '') +
       head('À la carte', '') + P.ROUTINES.map(r => tile('routine', r.id, r.photo, r.title, r.sub, P.seconds(r.steps))).join(''), 'full');
   }
-  function play(steps, done) {
+  function play(steps, done, title) {
     openDialog('<div class="player" id="player"></div>', 'full flush');
-    P.start($('#player'), steps, done);
+    P.ready($('#player'), steps, done, esc(title));
   }
 
   /* ---------- Courir sans montre ---------- */
@@ -1346,8 +1346,9 @@
     reorder: openReorder,
     saveOrder: saveOrder,
     renfo: renfoHub,
-    routine: el => { const r = P.ROUTINES.find(x => x.id === el.dataset.id); play(r.steps, () => { logForm(null, logRoutine(r)); toast('Bravo ! Dis-moi comment c\'était.'); }); },
-    play: el => { const s = find(el.dataset.id); play(s.steps, () => { logForm(s, entryFor(s.id)); toast('Bravo ! Dis-moi comment c\'était.'); }); },
+    routine: el => { const r = P.ROUTINES.find(x => x.id === el.dataset.id); play(r.steps, () => { logForm(null, logRoutine(r)); toast('Bravo ! Dis-moi comment c\'était.'); }, r.title); },
+    beginPlayer: () => P.begin(),
+    play: el => { const s = find(el.dataset.id); play(s.steps, () => { logForm(s, entryFor(s.id)); toast('Bravo ! Dis-moi comment c\'était.'); }, s.name); },
     live: el => startLive(find(el.dataset.id)),
     liveToggle: () => L.toggle(),
     liveSkip: () => L.skip(1),
