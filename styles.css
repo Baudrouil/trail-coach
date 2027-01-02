@@ -532,7 +532,7 @@ main .section { font: 800 19px var(--mono); margin: 30px 0 12px; }
 .session .coverbar + .menu + .body .hex { margin-top: 110px; }
 
 /* Semaines à balayer */
-.swipe { display: flex; align-items: flex-start; gap: 10px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; scroll-padding: 0 16px; transition: height .25s; }
+.swipe { display: flex; align-items: flex-start; gap: 10px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; scroll-padding: 0 16px; }
 .swipe::-webkit-scrollbar { display: none; }
 .swipe > section { flex: 0 0 calc(100% - 26px); min-width: 0; scroll-snap-align: start; }
 .swipe > section:last-child { scroll-snap-align: end; }
@@ -754,3 +754,8 @@ dialog.ask .btn { margin-top: 8px; }
 .scale3 b.lent { color: #60a5fa; }
 .scale3 b.vite { color: #ff5a2f; }
 .pocket .dial3 { margin: 0 auto 6px; }
+
+/* Sortie libre : un lien discret, sans bloc, pour que rien ne soit tranché au bord pendant le balayage. */
+.addrun { display: flex; align-items: center; justify-content: center; gap: 8px; width: max-content; margin: 6px auto; padding: 12px 16px; border: 0; background: none; color: #a8aeb8; font-size: 15px; font-weight: 600; }
+.addrun svg { width: 18px; height: 18px; }
+.addrun:active { color: #fff; }
