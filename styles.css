@@ -759,3 +759,32 @@ dialog.ask .btn { margin-top: 8px; }
 .addrun { display: flex; align-items: center; justify-content: center; gap: 8px; width: max-content; margin: 6px auto; padding: 12px 16px; border: 0; background: none; color: #a8aeb8; font-size: 15px; font-weight: 600; }
 .addrun svg { width: 18px; height: 18px; }
 .addrun:active { color: #fff; }
+
+/* Renfo : programme affiché avant de lancer le chrono. */
+.player .plan { list-style: none; margin: 16px 0; padding: 0; flex: 1; overflow: auto; }
+.player .plan li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid #ffffff1f; text-shadow: 0 1px 6px #000; }
+.player .plan li b { font: 700 14px var(--mono); white-space: nowrap; }
+.player .plan li.turns { font: 800 13px var(--mono); text-transform: uppercase; color: var(--muted); border-bottom: 0; padding-bottom: 2px; }
+.player .inner:has(.plan) { background: #05070bb8; }
+
+/* Renfo : le personnage animé, muscles travaillés en orange. */
+.player .studio { background: linear-gradient(180deg, #0c0c0c, #2a2a2a); }
+.fig { display: flex; align-items: center; justify-content: center; }
+.fig figure { margin: 0; width: 100%; max-width: 360px; text-align: center; }
+.fig svg { display: block; width: 100%; }
+.fig figcaption { font: 700 15px/1.35 system-ui, sans-serif; color: #ff9a4d; margin-top: 8px; min-height: 2.7em; }
+.player .inner > .fig { flex: 1 1 0; min-height: 150px; margin: 6px 0; }
+.player .inner > .fig figure { display: flex; flex-direction: column; height: 100%; }
+.player .inner > .fig svg { flex: 1 1 0; min-height: 0; }
+.player .inner > .fig figcaption { min-height: 1.4em; margin-top: 4px; }
+.player .inner > :not(.fig) { flex-shrink: 0; }
+.fig.small { flex: 0 0 auto; }
+.fig.small figure { width: 52px; }
+.player .plan li { align-items: center; justify-content: flex-start; padding: 5px 0; }
+.player .plan li b { margin-left: auto; }
+.player .next .fig.small figure { width: 70px; }
+.player .next > div.fig { border: 0; padding: 0; }
+.player .watch { align-self: flex-start; margin-bottom: 8px; padding: 5px 11px; border-radius: 99px; background: #ee6c2b; color: #fff; font: 800 12px var(--mono); text-transform: uppercase; }
+.player .side { margin: 6px 0 0; padding-left: 13px; color: #ff9a4d; font-weight: 700; }
+.player .arc.calm #pArc { stroke: #fff; }
+.player .plan li span small { display: block; color: #ff9a4d; font-size: 12px; }
