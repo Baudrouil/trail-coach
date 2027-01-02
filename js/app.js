@@ -114,7 +114,7 @@
   const fmtDate = d => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
   const longDate = d => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const fmtMin = m => m >= 60 ? Math.floor(m / 60) + 'h' + String(Math.round(m % 60)).padStart(2, '0') : Math.round(m) + 'min';
-  const dayDate = s => E.addDays(current.monday, s.day);
+  const dayDate = s => E.addDays(s.monday || current.monday, s.day);
   const dateOf = s => E.toISO(dayDate(s));
   const opt = (v, label, sel) => '<option value="' + esc(v) + '"' + (String(v) === String(sel) ? ' selected' : '') + '>' + esc(label) + '</option>';
   const field = (name, label, value, attrs) => '<div><label for="f-' + name + '">' + label + '</label><input id="f-' + name + '" name="' + name + '" value="' + esc(value) + '" ' + (attrs || '') + '></div>';
@@ -365,7 +365,8 @@
     if (sp) week += '<div class="card pacecard"><small>Nouvelle allure proposée</small><b>' + sp.pace + ' /km sur 10 km</b><p>' + esc(sp.why) +
       ' Tes footings et tes blocs rapides suivront. Les efforts très courts restent calés sur ta VMA.</p>' +
       '<button class="btn red" data-act="paceOk">Mettre à jour</button><button class="btn" data-act="paceNo">Garder la mienne</button></div>';
-    week += w.sessions.map(card).join('') || '<div class="card">Aucune séance cette semaine. Repose-toi, la suite reprend normalement.</div>';
+    const since = state.profile.since || '', monday = E.toISO(w.monday);
+    week += w.sessions.map(card).join('') || '<div class="card">' + (since > monday ? (weekOffset === 0 ? 'Ton programme démarre lundi. En attendant, balaie vers la gauche et ouvre l\'aperçu des prochaines semaines.' : 'Tu n\'étais pas encore inscrit à cette période.') : 'Aucune séance cette semaine. Repose-toi, la suite reprend normalement.') + '</div>';
     if (weekOffset === 0) {
       /* La semaine suivante attend à droite : son bord reste visible pour inviter à balayer. */
       const next = E.generateWeek(state, E.addDays(new Date(), 7));
@@ -392,13 +393,12 @@
     box.scrollTo({ left: n ? box.scrollWidth : 0, behavior: smooth ? 'smooth' : 'auto' });
   }
 
-  /* Bandeau de démarrage : disparaît une fois les trois étapes faites. */
+  /* Défi : apparaît après la première séance enregistrée, disparaît à la troisième. */
   function challenge() {
-    const done = [state.profile.configured, state.journal.length >= 1, state.journal.length >= 3].filter(Boolean).length;
-    if (done === 3) return '';
-    const pct = Math.round(done / 3 * 100), c = 2 * Math.PI * 20;
-    const next = !state.profile.configured ? ['Règle ton profil', 'settings'] : ['Saisis ' + (3 - state.journal.length) + ' séance(s) pour ta carte coureur', 'free'];
-    return '<button class="challenge" data-act="' + next[1] + '"><span class="pct"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/><circle cx="24" cy="24" r="20" class="v" stroke-dasharray="' + (pct / 100 * c) + ' ' + c + '"/></svg><b>' + pct + '%</b></span><span><b>Défi pour commencer</b><small>' + next[0] + '</small></span>' + icon('chevron') + '</button>';
+    const n = state.journal.length;
+    if (!n || n >= 3) return '';
+    const pct = Math.round(n / 3 * 100), c = 2 * Math.PI * 20;
+    return '<button class="challenge" data-act="free"><span class="pct"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/><circle cx="24" cy="24" r="20" class="v" stroke-dasharray="' + (pct / 100 * c) + ' ' + c + '"/></svg><b>' + pct + '%</b></span><span><b>Ta carte coureur</b><small>Encore ' + (3 - n) + ' séance(s) à enregistrer</small></span>' + icon('chevron') + '</button>';
   }
 
   /* ---------- Détail d'une séance ---------- */
@@ -543,7 +543,7 @@
       '<div class="body"><span class="badge hex" style="--c:' + color + '">' + icon(look(s)[0]) + '</span>' +
       '<div class="dateline">' + when + (isKey(s) ? '<em>Séance clé</em>' : '') + (done ? '<em>Terminée</em>' : '') + '</div><h2>' + esc(title(s)) + '</h2>' +
       '<div class="stats">' + stats.filter(Boolean).map(([k, v]) => '<span><small>' + k + '</small><b>' + v + '</b></span>').join('') + '</div>' +
-      (run ? '<button class="btn primary block golive" data-act="live" data-id="' + esc(id) + '">' + icon('play') + 'Courir avec mon téléphone</button><button class="watchline" data-act="fit" data-id="' + esc(id) + '">' + icon('watch') + 'Envoyer sur ma montre</button>' : '') +
+      (run ? '<button class="btn primary block golive" data-act="live" data-id="' + esc(id) + '">' + icon('play') + 'Courir avec mon téléphone</button><button class="watchline" data-act="fit" data-id="' + esc(id) + '">' + icon('watch') + 'Envoyer sur ma montre Garmin</button><button class="watchline" data-act="apple" data-id="' + esc(id) + '">' + icon('watch') + 'Envoyer sur mon Apple Watch</button>' : '') +
       (s.sport === 'strength' ? '<button class="btn primary block" data-act="play" data-id="' + esc(id) + '">' + icon('play') + 'Lancer la séance</button>' : '') +
       '<h3 class="section">Instructions</h3><div class="card instr"><p class="lead">' + esc(b[1] || s.goal) + '</p>' + instructions(s) +
       (run ? '<button class="link" data-act="guide">Comment sentir les intensités</button>' : '') + '</div>' +
@@ -1195,8 +1195,15 @@
   const upcoming = () => current.sessions.filter(s => s.sport !== 'rest' && dateOf(s) >= todayISO() && !entryFor(s.id));
   const sessionLine = s => '<li><b>' + esc(longDate(E.fromISO(dateOf(s)))) + '</b><span>' + esc(title(s)) + ' · ' + fmtMin(s.min) + '</span></li>';
   function ready() {
-    openDialog('<div class="wizard">' + scene('ridge', '<h2>Ton programme est prêt, ' + esc(firstName()) + '.</h2><p>Qualité, footing, sortie longue : voici ta semaine.</p>' +
-      '<ul class="hello">' + current.sessions.filter(s => s.sport === 'run').map(sessionLine).join('') + '</ul>' +
+    /* Inscription en fin de semaine : on montre la première semaine complète. */
+    let runs = current.sessions.filter(s => s.sport === 'run'), when = 'voici ta semaine';
+    if (!runs.length) {
+      const next = E.generateWeek(state, E.addDays(new Date(), 7));
+      runs = next.sessions.filter(s => s.sport === 'run').map(s => Object.assign({ monday: next.monday }, s));
+      when = 'ta première semaine commence lundi';
+    }
+    openDialog('<div class="wizard">' + scene('ridge', '<h2>Ton programme est prêt, ' + esc(firstName()) + '.</h2><p>Qualité, footing, sortie longue : ' + when + '.</p>' +
+      '<ul class="hello">' + runs.map(sessionLine).join('') + '</ul>' +
       '<button class="btn primary block" data-act="close">C\'est parti</button></div>') + '</div>', 'full flush');
   }
   function welcome() {
@@ -1323,7 +1330,7 @@
     reorder: openReorder,
     saveOrder: saveOrder,
     renfo: renfoHub,
-    routine: el => { const r = P.ROUTINES.find(x => x.id === el.dataset.id); play(r.steps, () => showAnalysis(null, logRoutine(r))); },
+    routine: el => { const r = P.ROUTINES.find(x => x.id === el.dataset.id); play(r.steps, () => { logForm(null, logRoutine(r)); toast('Bravo ! Dis-moi comment c\'était.'); }); },
     play: el => { const s = find(el.dataset.id); play(s.steps, () => { logForm(s, entryFor(s.id)); toast('Bravo ! Dis-moi comment c\'était.'); }); },
     live: el => startLive(find(el.dataset.id)),
     liveToggle: () => L.toggle(),
@@ -1360,7 +1367,7 @@
     runner: () => openDialog(bar('Carte coureur') + radar(), 'full'),
     about: el => { const s = find(el.dataset.id); ask('Explique-moi la séance « ' + s.name + ' »'); },
     fuelInfo: () => openDialog(bar('Nutrition') + '<div class="card"><h3>Avant</h3><p class="muted">Repas digeste 2 à 3 h avant, quelques gorgées d\'eau ensuite.</p><h3>Pendant</h3><p class="muted">Moins d\'une heure : de l\'eau suffit. De 1 h à 1 h 30 : environ 20 g de glucides par heure. Au-delà : 30 à 60 g par heure.</p><h3>Après</h3><p class="muted">Un repas avec protéines et glucides dans les deux heures.</p><p class="muted">Repères généraux, à tester à l\'entraînement. Un avis médical ou diététique prime.</p></div>', 'full'),
-    faq: () => openDialog(bar('FAQ') + [['Comment mettre une séance sur ma montre ?', 'Ouvre la séance, « Envoyer sur ma montre », puis copie le fichier .fit dans GARMIN/NewFiles/.'], ['Mes données sont-elles envoyées quelque part ?', 'Non. Elles restent dans ce navigateur. Exporte-les pour changer d\'appareil.'], ['Le coach est-il une IA ?', 'Non, ce sont des réponses préparées à partir de tes chiffres.'], ['Pourquoi la forme reste vide ?', 'Il faut au moins 3 séances saisies sur les 28 derniers jours.']].map(q => '<div class="card"><h3>' + q[0] + '</h3><p class="muted">' + q[1] + '</p></div>').join(''), 'full'),
+    faq: () => openDialog(bar('FAQ') + [['Comment mettre une séance sur ma montre ?', 'Ouvre la séance. Garmin : « Envoyer sur ma montre Garmin ». Apple Watch : « Envoyer sur mon Apple Watch », puis ouvre le fichier téléchargé sur ton iPhone.'], ['Mes données sont-elles envoyées quelque part ?', 'Non. Elles restent dans ce navigateur. Exporte-les pour changer d\'appareil.'], ['Le coach est-il une IA ?', 'Non, ce sont des réponses préparées à partir de tes chiffres.'], ['Pourquoi la forme reste vide ?', 'Il faut au moins 3 séances saisies sur les 28 derniers jours.']].map(q => '<div class="card"><h3>' + q[0] + '</h3><p class="muted">' + q[1] + '</p></div>').join(''), 'full'),
     watchGuide,
     nextSession: () => {
       const s = current.sessions.find(x => dateOf(x) >= todayISO() && !entryFor(x.id));
@@ -1397,6 +1404,15 @@
       if (onPhone()) return watchSetup(s);
       download(X.fileName(s, dateOf(s)), X.buildFit(s, state.profile), 'application/octet-stream');
       toast(Cloud.hosted ? 'Décompresse, puis copie le .fit dans GARMIN/NewFiles/.' : 'À copier dans GARMIN/NewFiles/.');
+    },
+    apple: el => {
+      const s = find(el.dataset.id);
+      download(X.fileName(s, dateOf(s)).replace(/\.fit$/, '.workout'), X.buildWorkout(s, state.profile), 'application/octet-stream');
+      openDialog(bar('Apple Watch') + '<p>Le fichier de <b>' + esc(title(s)) + '</b> est téléchargé.</p>' +
+        '<ol><li>Sur ton iPhone, ouvre l\'app <b>Fichiers</b>, puis <b>Téléchargements</b>.</li>' +
+        '<li>Touche le fichier qui finit par <b>.workout</b>.</li>' +
+        '<li>Ajoute la séance à l\'app <b>Exercice</b> : elle arrive sur ta montre.</li></ol>' +
+        '<p class="muted">Il faut au moins iOS 17 et watchOS 10. Depuis un ordinateur, envoie d\'abord le fichier à ton iPhone (AirDrop ou mail).</p>');
     },
     zip: () => {
       const files = current.sessions.filter(s => s.sport !== 'rest').map((s, i) => ({ name: X.fileName(s, dateOf(s)).replace('.fit', '_' + (i + 1) + '.fit'), data: X.buildFit(s, state.profile, new Date(Date.now() + i * 1000)) }));

@@ -104,6 +104,67 @@
     return Uint8Array.from(all.concat(le(fitCrc(all), 2)));
   }
 
+  /* ---------- Apple Watch (.workout) ----------
+     Un WorkoutPlan de WorkoutKit sérialisé en protobuf. Apple ne documente pas ce format :
+     numéros de champs d'après le projet libre workoutgen (MIT), github.com/ayaanh03/workoutgen. */
+  function varint(n) {
+    const out = [];
+    do { const b = n % 128; n = Math.floor(n / 128); out.push(n ? b | 128 : b); } while (n);
+    return out;
+  }
+  const pbInt = (field, n) => varint(field * 8).concat(varint(n));
+  const pbNum = (field, x) => varint(field * 8 + 1).concat(Array.from(new Uint8Array(new Float64Array([x]).buffer)));
+  const pbMsg = (field, bytes) => varint(field * 8 + 2).concat(varint(bytes.length), bytes);
+  const pbText = (field, s) => pbMsg(field, Array.from(new TextEncoder().encode(s)));
+  const quantity = (unit, value) => pbInt(1, unit).concat(pbNum(2, value));
+  const speed = mps => pbMsg(1, quantity(1, mps)).concat(pbMsg(2, quantity(1, 1))); // mètres par seconde
+
+  /* Mêmes consignes que la montre Garmin : allure sur le plat, fréquence cardiaque sinon. */
+  function appleAlert(s, profile) {
+    const t = targetFor(s, profile);
+    if (t.type === 0) { // allure courante, fourchette (la plus lente d'abord)
+      return pbInt(1, 2).concat(pbInt(2, 2), pbMsg(4, pbMsg(2, pbMsg(1, speed(t.low / 1000)).concat(pbMsg(2, speed(t.high / 1000))))));
+    }
+    if (t.type === 1) { // fréquence cardiaque, fourchette
+      return pbInt(1, 5).concat(pbInt(2, 2), pbMsg(7, pbMsg(2, pbMsg(1, pbNum(1, t.low - 100)).concat(pbMsg(2, pbNum(1, t.high - 100))))));
+    }
+    return null;
+  }
+
+  function appleStep(s, profile) {
+    const goal = s.sec ? pbInt(1, 1).concat(pbMsg(2, quantity(1, s.sec))) : pbInt(1, 4); // durée, ou libre
+    const alert = appleAlert(s, profile);
+    return pbMsg(1, goal).concat(alert ? pbMsg(2, alert) : []);
+  }
+
+  /* Même séance, même identifiant : la renvoyer ne crée pas un second entraînement. */
+  function uuidFrom(bytes) {
+    let hex = '';
+    for (let seed = 0; seed < 4; seed++) {
+      let h = (0x811C9DC5 ^ seed) >>> 0;
+      for (const b of bytes) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+      hex += h.toString(16).padStart(8, '0');
+    }
+    hex = (hex.slice(0, 12) + '4' + hex.slice(13, 16) + '8' + hex.slice(17)).toUpperCase();
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  }
+
+  function buildWorkout(session, profile) {
+    const steps = session.steps.slice();
+    const warmup = steps.length && steps[0].type === 'warmup' ? steps.shift() : null;
+    const cooldown = steps.length && steps[steps.length - 1].type === 'cooldown' ? steps.pop() : null;
+    const interval = s => pbMsg(1, pbInt(1, s.type === 'rest' || s.type === 'recover' ? 2 : 1).concat(pbMsg(2, appleStep(s, profile))));
+    let w = pbInt(1, 37).concat(pbInt(2, 3), pbText(3, session.name)); // course à pied, en extérieur
+    if (warmup) w = w.concat(pbMsg(4, appleStep(warmup, profile)));
+    steps.forEach(s => {
+      const inner = s.repeat ? s.steps : [s];
+      if (inner.some(x => x.repeat)) throw new Error('Répétitions imbriquées non prises en charge');
+      w = w.concat(pbMsg(5, [].concat(...inner.map(interval), pbInt(2, s.repeat || 1))));
+    });
+    if (cooldown) w = w.concat(pbMsg(6, appleStep(cooldown, profile)));
+    return Uint8Array.from(pbText(9, uuidFrom(w)).concat(pbMsg(11, w), pbInt(1000, 1), pbInt(1002, 5)));
+  }
+
   /* ---------- Texte / JSON ---------- */
   function fmtDur(sec) {
     if (!sec) return 'libre (bouton LAP)';
@@ -172,7 +233,7 @@
     return Uint8Array.from(local.concat(central, end));
   }
 
-  const api = { fitCrc, buildFit, flatten, toText, toJson, targetText, fmtDur, fileName, zip };
+  const api = { fitCrc, buildFit, buildWorkout, flatten, toText, toJson, targetText, fmtDur, fileName, zip };
   root.TrailExport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

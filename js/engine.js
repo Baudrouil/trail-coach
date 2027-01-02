@@ -666,10 +666,13 @@
     });
     out.sort((a, b) => a.day - b.day);
 
-    const runs = out.filter(s => s.sport === 'run');
+    // Rien avant l'inscription : le programme commence le jour où le compte est créé.
+    const since = p.since || '';
+    const shown = out.filter(s => locked[s.id] || toISO(addDays(monday, s.day)) >= since);
+    const runs = shown.filter(s => s.sport === 'run');
     const sum = f => runs.reduce((a, s) => a + s[f], 0);
     return {
-      key, monday, theme, autoTheme: auto, cycle: cyc, race, notes, sessions: out,
+      key, monday, theme, autoTheme: auto, cycle: cyc, race, notes, sessions: shown,
       totals: { min: sum('min'), km: sum('km'), dplus: sum('dplus'), hardMin: sum('hardMin'), modMin: sum('modMin') }
     };
   }
